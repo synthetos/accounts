@@ -19,10 +19,13 @@ function filled() {
   return config;
 }
 
-test('the committed configuration: staging is filled in (OD-37 shares the Synthetos app); production waits for its database', () => {
+test('the committed configuration: staging is filled in (OD-37 shares the Synthetos app); production has its provisioned identity database', () => {
   assert.deepEqual(preflightFindings(committed(), 'staging'), []);
-  const production = preflightFindings(committed(), 'production');
-  assert.deepEqual(production.map((f) => f.includes('database_id')), [true]);
+  assert.deepEqual(preflightFindings(committed(), 'production'), []);
+  // The id production-provision printed (run 48212615519); staging keeps its own database.
+  const config = committed();
+  assert.equal(config.d1_databases[0].database_id, '99df1d50-4fdb-4d12-b1ee-a146c0589a5d');
+  assert.notEqual(config.env.staging.d1_databases[0].database_id, config.d1_databases[0].database_id);
 });
 
 test('filled in, both environments pass, each with its own host, database and origin', () => {

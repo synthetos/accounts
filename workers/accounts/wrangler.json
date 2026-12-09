@@ -14,7 +14,7 @@
     {
       "binding": "IDENTITY",
       "database_name": "identity",
-      "database_id": "IDENTITY_DATABASE_ID_PLACEHOLDER",
+      "database_id": "99df1d50-4fdb-4d12-b1ee-a146c0589a5d",
       "migrations_dir": "migrations"
     }
   ],
