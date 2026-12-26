@@ -62,7 +62,8 @@ test('workflow keeps Cloudflare secrets in gated deploy jobs and pins every acti
   const buildText = JSON.stringify(workflow.jobs.build);
   assert.match(buildText, /ci\/build-toolchain && pnpm install --frozen-lockfile --ignore-scripts/);
   assert.match(buildText, /artifact.mjs compare a\/dist b\/dist/);
-  assert.ok(workflow.jobs.verify.steps.some((s) => s.run === 'pnpm mutation:quick'));
+  // Owner decision 2026-12-26: mutation runs nightly (mutation.yml), not on pushes or pull requests.
+  assert.equal(workflow.jobs.verify.steps.some((s) => /mutation/.test(s.run ?? '')), false);
   const mutation = JSON.parse(readFileSync('stryker.config.json', 'utf8'));
   assert.equal(mutation.thresholds.break, 90);
   assert.match(mutation.commandRunner.command, /^node --import \.\/workers\/accounts\/test\/no-network\.mjs --test /);
