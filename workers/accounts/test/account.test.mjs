@@ -329,3 +329,12 @@ test('a session expiring while the dashboard is open explains the refused action
     assert.equal(f.db.prepare("SELECT count(*) n FROM security_audit WHERE event='sessions.revoked_all'").get().n, 0);
   } finally { f.close(); }
 });
+
+test('active sessions scroll inside a labelled region on narrow screens', async () => {
+  const f = await setup();
+  try {
+    const { html } = await f.dashboard();
+    assert.match(html, /<div class="table-scroll" role="region" aria-label="Active sessions" tabindex="0"><table>/);
+    assert.match(html, /<\/table><\/div>\s*<form method="post" action="\/account\/sessions\/revoke-all"/);
+  } finally { f.close(); }
+});
