@@ -27,7 +27,7 @@ export const ACCOUNT_ABSOLUTE = 30 * 86400;
 export class Store {
   private readonly db: DatabaseSession;
   private readonly allowedIds: string | undefined;
-  private readonly openSignup: boolean;
+  readonly openSignup: boolean;
   constructor(database: IdentityDatabase, allowedIds?: string, openSignup = false) {
     this.db = database.withSession('first-primary'); this.allowedIds = allowedIds; this.openSignup = openSignup;
   }

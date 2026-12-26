@@ -299,3 +299,16 @@ test('callback code boundaries are enforced before contacting the provider',asyn
     const f=fixture();try{const response=await f.callback(await f.start(),{code});assert.equal(response.status,status);assert.equal(f.exchangeCalls,calls);}finally{f.close();}
   }
 });
+
+test('the sign-in page identifies the GitHub account needed for assigned access', async () => {
+  const f = fixture();
+  try {
+    const response = await f.call('/login');
+    const html = await response.text();
+    assert.match(html, /Sign in with your GitHub account\./);
+    assert.match(html, /administrator/i);
+    assert.doesNotMatch(html, /Synthetos GitHub account/);
+    f.env.OPEN_SIGNUP = 'true';
+    assert.doesNotMatch(await (await f.call('/login')).text(), /administrator/i);
+  } finally { f.close(); }
+});
