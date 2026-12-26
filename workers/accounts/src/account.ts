@@ -57,8 +57,12 @@ export async function account(request: Request, env: Env, provider: IdentityProv
     return { body: null, status: 303, headers };
   }
   const session = hash ? await new Store(env.IDENTITY).validate(hash, now) : null;
-  if (session === null || hash === null) return { body: null, status: request.method === 'GET' ? 303 : 401,
-    headers: { Location: '/login', 'Set-Cookie': clearHostCookie(SID, 'Lax') } };
+  if (session === null || hash === null) {
+    const headers = { Location: '/login', 'Set-Cookie': clearHostCookie(SID, 'Lax') };
+    if (request.method === 'GET') return { body: null, status: 303, headers };
+    return { body: '<p>Your session has ended. No changes were made. <a href="/login">Sign in again</a>.</p>',
+      status: 401, headers, html: true };
+  }
   if ((url.pathname === '/' || url.pathname === '/account') && request.method === 'GET') {
     return accountPage(db, hash, now, session, formKey);
   }

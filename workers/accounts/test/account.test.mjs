@@ -313,3 +313,19 @@ test('management code bounds and callback method are enforced before provider ex
   }
   const f=await setup();try{const flow=await f.manage();assert.equal((await f.call(`/auth/github/callback?state=${flow.state}&code=fixture-code`,{method:'POST',headers:{Cookie:flow.cookie}})).status,404);assert.equal(f.db.prepare('SELECT used_at FROM management_requests').get().used_at,null);}finally{f.close();}
 });
+
+test('a session expiring while the dashboard is open explains the refused action and offers sign-in', async () => {
+  const f = await setup();
+  try {
+    const form = await f.formFor('/account/sessions/revoke-all');
+    f.now = f.session.idle_expires_at;
+    const response = await f.post(form);
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get('Set-Cookie'), /__Host-acct_sid=;.*Max-Age=0/);
+    assert.equal(response.headers.get('Content-Type'), 'text/html; charset=utf-8');
+    const html = await response.text();
+    assert.match(html, /session has ended/i);
+    assert.match(html, /<a href="\/login">Sign in again<\/a>/);
+    assert.equal(f.db.prepare("SELECT count(*) n FROM security_audit WHERE event='sessions.revoked_all'").get().n, 0);
+  } finally { f.close(); }
+});
