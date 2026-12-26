@@ -9,11 +9,34 @@ const SESSION = '__Host-acct_sid';
 const PREAUTH = '__Host-acct_oauth';
 
 // Inspect the continuation without spending it. Only /authorize/resume/ may consume it.
-async function restartIfExpired(request: Request, path: string, store: Store, now: number): Promise<string | null> {
+async function continuation(request: Request, path: string, store: Store, now: number) {
   if (!path.startsWith('/authorize/resume/')) return null;
   const nonce = readHostCookie(request.headers.get('Cookie'), '__Host-acct_authorize');
-  const resume = path.slice('/authorize/resume/'.length);
-  if (nonce && await store.canResume(await hashToken(resume), await hashToken(nonce), now)) return null;
+  if (!nonce) return null;
+  const hash = await hashToken(path.slice('/authorize/resume/'.length));
+  const nonceHash = await hashToken(nonce);
+  const row = await store.peekResume(hash, nonceHash, now);
+  return row && { ...row, hash, nonceHash };
+}
+
+type Continuation = Awaited<ReturnType<typeof continuation>>;
+
+// Only /authorize stores these validated parameters. Never infer the client from the login URL.
+async function runCue(flow: Continuation, origin: string, stateKey: CryptoKey): Promise<string> {
+  if (!flow?.runCallbacks) return '';
+  try {
+    const params = new URLSearchParams(await unseal(flow.request_enc, stateKey, `${origin}|${flow.hash}|${flow.nonceHash}`));
+    const callbacks: unknown = JSON.parse(flow.runCallbacks);
+    if (single(params, 'client_id') === 'run' && Array.isArray(callbacks) && callbacks.length === 1 &&
+        callbacks[0] === single(params, 'redirect_uri')) return '<h2>Continue to Synthetos Run</h2>';
+  } catch {
+    // An unreadable destination must not change login or bypass the normal resume checks.
+  }
+  return '';
+}
+
+async function restartIfExpired(path: string, flow: Continuation, store: Store): Promise<string | null> {
+  if (!path.startsWith('/authorize/resume/') || flow) return null;
   const home = await store.runHome();
   const restart = home ? `<a href="${escapeHtml(home)}">Start again at Run</a>` : 'Start again from the original app';
   return `<p>This sign-in is no longer available. ${restart}.</p>`;
@@ -24,13 +47,14 @@ export async function signInRoutes(request: Request, origin: string, store: Stor
   const url = new URL(request.url); const callback = `${origin}/auth/github/callback`;
   if (url.pathname === '/login' && request.method === 'GET') {
     const returnTo = returnPath(url.searchParams.has('return_to') ? single(url.searchParams, 'return_to') : '/', origin);
+    const flow = await continuation(request, returnTo, store, now);
     if (url.searchParams.has('retry')) {
-      const restart = await restartIfExpired(request, returnTo, store, now);
+      const restart = await restartIfExpired(returnTo, flow, store);
       if (restart) return response(page(restart), 400, {}, true);
     }
     const nonce = randomToken();
     const csrf = await createFormToken(formKey, nonce, `login:${returnTo}`, now);
-    return response(page(`<p>Sign in with your Synthetos GitHub account.</p><form method="post" action="/login"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"><button type="submit">Sign in with GitHub</button></form>`),
+    return response(page(`${await runCue(flow, origin, stateKey)}<p>Sign in with your Synthetos GitHub account.</p><form method="post" action="/login"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"><button type="submit">Sign in with GitHub</button></form>`),
       200, { 'Set-Cookie': hostCookie(PREAUTH, nonce, { sameSite: 'Lax', maxAge: 600 }) }, true, true);
   }
   if (url.pathname === '/login' && request.method === 'POST') {
@@ -62,7 +86,7 @@ export async function signInRoutes(request: Request, origin: string, store: Stor
     if (cancelled) {
       // Only a browser-bound cancellation consumes the flow or clears its cookie.
       const path = returnPath(flow.return_to, origin);
-      const restart = await restartIfExpired(request, path, store, now);
+      const restart = await restartIfExpired(path, await continuation(request, path, store, now), store);
       const retry = path === '/' ? '/login' : '/login?retry=1&return_to=' + encodeURIComponent(path);
       return response(page(restart ?? `<p>Sign-in was cancelled. <a href="${escapeHtml(retry)}">Try again</a>.</p>`), 400,
         { 'Set-Cookie': clearHostCookie(PREAUTH, 'Lax') }, true);
