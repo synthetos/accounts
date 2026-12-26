@@ -48,6 +48,18 @@ export class Store {
       VALUES (?,?,'accounts',?,?,?,?,?)`, flow.state_hash, flow.browser_nonce_hash, callback, flow.return_to,
     flow.pkce_verifier_enc, now + 600, now).run();
   }
+  async canResume(hash: string, nonceHash: string, now: number): Promise<boolean> {
+    const row = await this.statement(`SELECT 1 FROM authorization_requests WHERE resume_hash=? AND browser_nonce_hash=?
+      AND used_at IS NULL AND created_at<=? AND expires_at>?`, hash, nonceHash, now, now).first();
+    return row !== null;
+  }
+  async runHome(): Promise<string | null> {
+    const row = await this.statement(`SELECT json_extract(redirect_uris_json, '$[0]') AS callback
+      FROM oauth_clients WHERE id='run' AND kind='binding'`).first<{ callback: string | null }>();
+    if (!row?.callback || !URL.canParse(row.callback)) return null;
+    const url = new URL(row.callback);
+    return url.protocol === 'https:' ? url.origin + '/' : null;
+  }
   async consume(state: string, nonce: string, callback: string, now: number): Promise<LoginRequest> {
     const row = await this.statement(`UPDATE auth_requests SET used_at=? WHERE state_hash=? AND browser_nonce_hash=?
       AND client='accounts' AND redirect_uri=? AND used_at IS NULL AND expires_at>? AND created_at<=?
