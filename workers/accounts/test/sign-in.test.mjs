@@ -7,6 +7,7 @@ import { Store, ACCOUNT_IDLE, ACCOUNT_ABSOLUTE } from '../src/store.ts';
 import { key, seal } from '../src/security.ts';
 
 import { fixture, origin, sha, cookie, rawToken, refreshToken } from './fixture.mjs';
+import { setup, runRedirect } from './oidc-fixture.mjs';
 const worker = createApp();
 
 test('GitHub sign-in uses S256, persists only hashes and selected profile fields, and refreshes login', async () => {
@@ -139,6 +140,62 @@ test('browser-bound cancellation consumes the flow, clears only pre-auth cookie 
     assert.equal(f.exchangeCalls, 0); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0);
     assert.match(response.headers.get('Content-Security-Policy'), /form-action 'self'$/);
     assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
+  } finally { f.close(); }
+});
+
+async function cancelledRun(f, delay = 0) {
+  const { params, pkce } = await f.params();
+  const auth = await f.call('/authorize?' + params);
+  const continuation = cookie(auth, '__Host-acct_authorize');
+  const returnTo = new URL(auth.headers.get('Location'), origin).searchParams.get('return_to');
+  f.now += delay;
+  const login = await f.start(await f.form(returnTo));
+  f.now += delay;
+  const cancelled = await f.call('/auth/github/callback?error=access_denied&state=' + login.state,
+    { headers: { Cookie: login.cookie + '; ' + continuation } });
+  assert.equal(cancelled.status, 400);
+  return { html: await cancelled.text(), continuation, returnTo, params, pkce };
+}
+
+test('retry after cancellation completes the original Run authorization', async () => {
+  const f = await setup();
+  try {
+    const { html, continuation, returnTo, params, pkce } = await cancelledRun(f);
+    const retry = html.match(/href="([^"]+)">Try again/)[1].replaceAll('&amp;', '&');
+    const form = await f.call(retry, { headers: { Cookie: continuation } });
+    const body = await form.text();
+    const retryPath = body.match(/name="return_to" value="([^"]+)"/)[1];
+    assert.equal(retryPath, returnTo);
+    const login = await f.start({ returnTo: retryPath, csrf: body.match(/name="csrf" value="([^"]+)"/)[1],
+      cookie: cookie(form, '__Host-acct_oauth') });
+    const done = await f.callback(login);
+    assert.equal(done.headers.get('Location'), returnTo);
+    const resume = await f.call(returnTo, { headers: { Cookie: cookie(done, '__Host-acct_sid') + '; ' + continuation } });
+    const target = new URL(resume.headers.get('Location'));
+    assert.equal(target.origin + target.pathname, runRedirect);
+    assert.equal(target.searchParams.get('state'), params.get('state'));
+    const result = await f.exchange({ code: target.searchParams.get('code'), pkce });
+    assert.equal(JSON.parse(Buffer.from(result.idToken.split('.')[1], 'base64url')).nonce, params.get('nonce'));
+  } finally { f.close(); }
+});
+
+test('expired continuation at cancellation offers a fresh start at Run', async () => {
+  const f = await setup();
+  try {
+    const { html } = await cancelledRun(f, 300);
+    assert.ok(html.includes('href="' + new URL(runRedirect).origin + '/"'));
+    assert.doesNotMatch(html, /href="\/login/);
+  } finally { f.close(); }
+});
+
+test('retry checks again if the continuation disappeared after cancellation', async () => {
+  const f = await setup();
+  try {
+    const { html, continuation } = await cancelledRun(f);
+    const retry = html.match(/href="([^"]+)">Try again/)[1].replaceAll('&amp;', '&');
+    f.db.exec('DELETE FROM authorization_requests');
+    const response = await f.call(retry, { headers: { Cookie: continuation } });
+    assert.ok((await response.text()).includes('href="' + new URL(runRedirect).origin + '/"'));
   } finally { f.close(); }
 });
 
