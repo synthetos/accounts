@@ -242,9 +242,14 @@ algorithm and claim checks described in [RFC 8725](https://www.rfc-editor.org/rf
 - the non-secret variables `AUTH_ENABLED`, `ACCOUNT_ORIGIN`, `GITHUB_APP_ID`, `GITHUB_CLIENT_ID` and
   `GITHUB_ALLOWED_IDS`. Staging uses the Synthetos app's id and client id (OD-37).
 
-The six secrets are set by the owner on each Worker, never in a file: `GITHUB_CLIENT_SECRET`,
+The six Accounts Worker secrets are provisioned through CI: `GITHUB_CLIENT_SECRET`,
 `OAUTH_STATE_KEY`, `FORM_KEY`, `RATE_KEY`, `GITHUB_WEBHOOK_SECRET` and `ID_TOKEN_PRIVATE_JWK`. Without
 them the Worker fails closed (503).
+
+Before running `staging-secrets` for `accounts-staging`, set the protected staging
+`APP_WEBHOOK_SECRET` to match the Synthetos GitHub App webhook secret (at least 32 UTF-8 bytes).
+Each Accounts secrets run replaces the Worker webhook secret and preserves other existing keys.
+See [production provisioning](docs/production-provisioning.md) for production.
 
 Each deploy job, on the verified artifact, now runs in this order:
 

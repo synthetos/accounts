@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { PLANS, randomKey, setMissingSecrets, signingJwk } from '../worker-secrets.mjs';
 
-const env = { CLOUDFLARE_API_TOKEN: 't', CLOUDFLARE_ACCOUNT_ID: 'acc', GITHUB_CLIENT_SECRET: 'client-secret' };
+const env = { CLOUDFLARE_API_TOKEN: 't', CLOUDFLARE_ACCOUNT_ID: 'acc', GITHUB_CLIENT_SECRET: 'client-secret', GITHUB_WEBHOOK_SECRET: 'é'.repeat(16) };
 const stub = (existing, { listStatus = 200, putStatus = 200 } = {}) => {
   const puts = [];
   const fn = async (url, init = {}) => {
@@ -24,7 +24,7 @@ test('generated keys are 32 random bytes in base64url, and the signing key is a 
   assert.equal(typeof jwk.d, 'string');
 });
 
-test('only missing secrets are set; existing ones are left alone so sessions survive a rerun', async () => {
+test('missing keys are set and existing session keys survive a rerun', async () => {
   const { fn, puts } = stub(['FORM_KEY', 'RATE_KEY']);
   const r = await setMissingSecrets('accounts-staging', env, fn);
   assert.deepEqual(r.kept, ['FORM_KEY', 'RATE_KEY']);
@@ -35,9 +35,35 @@ test('only missing secrets are set; existing ones are left alone so sessions sur
   assert.equal(new Set(puts.map((p) => p.text)).size, puts.length);
 });
 
+for (const script of ['accounts', 'accounts-staging']) {
+  test(script + ' writes the protected webhook secret even over an existing value', async () => {
+    const { fn, puts } = stub(Object.keys(PLANS[script]));
+    const result = await setMissingSecrets(script, env, fn);
+    assert.deepEqual(result.problems, []);
+    assert.deepEqual(result.set, ['GITHUB_WEBHOOK_SECRET']);
+    assert.equal(puts.length, 1);
+    assert.equal(puts[0].text, env.GITHUB_WEBHOOK_SECRET);
+    assert.ok(!JSON.stringify(result).includes(env.GITHUB_WEBHOOK_SECRET));
+  });
+
+  for (const [label, value, expected] of [['missing', undefined, /APP_WEBHOOK_SECRET.*missing/],
+    ['empty', '', /APP_WEBHOOK_SECRET.*missing/], ['short', 'é'.repeat(15) + 'a', /32 UTF-8 bytes/]]) {
+    test(script + ' refuses webhook input (' + label + ') without generating a replacement', async () => {
+      for (const existing of [[], Object.keys(PLANS[script])]) {
+        const { fn, puts } = stub(existing);
+        const result = await setMissingSecrets(script, { ...env, GITHUB_WEBHOOK_SECRET: value }, fn);
+        assert.match(result.problems.join(), expected);
+        assert.ok(!puts.some(put => put.name === 'GITHUB_WEBHOOK_SECRET'));
+        assert.ok(!result.kept.includes('GITHUB_WEBHOOK_SECRET'));
+        if (value) assert.ok(!JSON.stringify(result).includes(value));
+      }
+    });
+  }
+}
+
 test('a missing outside value, an unknown Worker, missing credentials, and API refusals are reported, by name only', async () => {
   const noClient = await setMissingSecrets('accounts-staging', { ...env, GITHUB_CLIENT_SECRET: '' }, stub([]).fn);
-  assert.match(noClient.problems.join(), /GITHUB_CLIENT_SECRET is missing/);
+  assert.match(noClient.problems.join(), /APP_CLIENT_SECRET is missing for GITHUB_CLIENT_SECRET/);
   assert.equal(noClient.set.length, 5);
   assert.match((await setMissingSecrets('nope', env, stub([]).fn)).problems.join(), /no secret plan/);
   assert.match((await setMissingSecrets('accounts-staging', {}, stub([]).fn)).problems.join(), /CLOUDFLARE_API_TOKEN is not set/);
@@ -71,14 +97,15 @@ test('the staging-secrets workflow is manual, staging-only, and gives the token 
   assert.deepEqual(wf.on.workflow_dispatch.inputs.worker.options, Object.keys(PLANS).filter(name => name.endsWith('-staging')));
   assert.equal(wf.on.workflow_dispatch.inputs.worker.type, 'choice');
   assert.equal(withToken[0].env.GITHUB_CLIENT_SECRET, '${{ secrets.APP_CLIENT_SECRET }}');
+  assert.equal(withToken[0].env.GITHUB_WEBHOOK_SECRET, "${{ inputs.worker == 'accounts-staging' && secrets.APP_WEBHOOK_SECRET || '' }}");
   assert.doesNotMatch(JSON.stringify(wf), /production/);
 });
 
-test('production mirrors staging generation with fresh independent keys and preserves existing production secrets', async () => {
+test('production generates independent keys and refreshes only the webhook secret on rerun', async () => {
   for (const script of ['accounts', 'run']) {
     assert.equal(PLANS[script], PLANS[`${script}-staging`]);
     const production = stub([]), staging = stub([]);
-    const productionEnv = { ...env, GITHUB_CLIENT_SECRET: 'production-client-secret' };
+    const productionEnv = { ...env, GITHUB_CLIENT_SECRET: 'production-client-secret', GITHUB_WEBHOOK_SECRET: 'p'.repeat(32) };
     const result = await setMissingSecrets(script, productionEnv, production.fn);
     await setMissingSecrets(`${script}-staging`, env, staging.fn);
     assert.deepEqual(result.problems, []);
@@ -87,17 +114,18 @@ test('production mirrors staging generation with fresh independent keys and pres
       assert.ok(put.url.endsWith(`/workers/scripts/${script}/secrets`));
       assert.notEqual(put.text, staging.puts.find(p => p.name === put.name).text);
       if (put.name === 'GITHUB_CLIENT_SECRET') assert.equal(put.text, 'production-client-secret');
+      else if (put.name === 'GITHUB_WEBHOOK_SECRET') assert.equal(put.text, productionEnv.GITHUB_WEBHOOK_SECRET);
       else if (put.name === 'ID_TOKEN_PRIVATE_JWK') assert.equal(JSON.parse(put.text).crv, 'P-256');
       else assert.match(put.text, /^[A-Za-z0-9_-]{43}$/);
       assert.ok(!JSON.stringify(result).includes(put.text));
     }
     const kept = stub(Object.keys(PLANS[script]));
-    const rerun = await setMissingSecrets(script, { CLOUDFLARE_API_TOKEN: 't', CLOUDFLARE_ACCOUNT_ID: 'acc' }, kept.fn);
-    assert.deepEqual(rerun.problems, []); assert.equal(kept.puts.length, 0);
+    const rerun = await setMissingSecrets(script, productionEnv, kept.fn);
+    assert.deepEqual(rerun.problems, []); assert.equal(kept.puts.length, script === 'accounts' ? 1 : 0);
     const missing = stub([]);
     const noClient = await setMissingSecrets(script, { CLOUDFLARE_API_TOKEN: 't', CLOUDFLARE_ACCOUNT_ID: 'acc' }, missing.fn);
-    assert.equal(noClient.problems.length, script === 'accounts' ? 1 : 0);
-    assert.equal(missing.puts.length, script === 'accounts' ? 5 : 2);
+    assert.equal(noClient.problems.length, script === 'accounts' ? 2 : 0);
+    assert.equal(missing.puts.length, script === 'accounts' ? 4 : 2);
   }
 });
 test('production-secrets is manual, main-only, production protected, with scoped environment secrets and no output of values', () => {
@@ -113,7 +141,8 @@ test('production-secrets is manual, main-only, production protected, with scoped
     const step = job.steps[index + 2];
     assert.equal(step.if, `inputs.worker == '${script}'`);
     assert.equal(step.run, 'node tools/worker-secrets.mjs "$WORKER"');
-    assert.deepEqual(Object.keys(step.env).sort(), ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'WORKER', ...(script === 'accounts' ? ['GITHUB_CLIENT_SECRET'] : [])].sort());
+    assert.deepEqual(Object.keys(step.env).sort(), ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'WORKER', ...(script === 'accounts' ? ['GITHUB_CLIENT_SECRET', 'GITHUB_WEBHOOK_SECRET'] : [])].sort());
+    if (script === 'accounts') assert.equal(step.env.GITHUB_WEBHOOK_SECRET, '${{ secrets.APP_WEBHOOK_SECRET }}');
     if (script === 'accounts') assert.equal(step.env.GITHUB_CLIENT_SECRET, '${{ secrets.APP_CLIENT_SECRET }}');
   }
   assert.doesNotMatch(JSON.stringify(wf), /staging|echo|printenv/);
