@@ -3,6 +3,12 @@ export default tseslint.config(
   { ignores: ['**/node_modules/**', '**/dist/**', '**/.stryker-tmp/**', '**/.wrangler/**', '**/reports/**'] },
   { linterOptions: { noInlineConfig: true } },
   ...tseslint.configs.recommended,
+  { rules: {
+    complexity: ['error', 15],
+    'max-params': ['error', 4],
+    'max-lines-per-function': ['error', 80],
+    'max-lines': ['error', 400],
+  } },
   { rules: { 'no-eval': 'error', 'no-implied-eval': 'error', 'no-new-func': 'error' } },
   {
     files: ['packages/auth-core/src/**'],

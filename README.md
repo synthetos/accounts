@@ -71,6 +71,12 @@ corepack pnpm --dir ci/build-toolchain install --frozen-lockfile --ignore-script
 corepack pnpm check:quick  # local checks and build with incremental mutation testing
 ```
 
+Lint requires a full Git checkout. ESLint limits complexity to 15, parameters to
+4, function length to 80 lines and file length to 400 lines. Existing exceptions
+live in `tools/modularity/baseline.json`. Run `pnpm lint --shrink` after reducing
+one. Commit the smaller baseline with the change. Lint checks first-parent history
+and rejects new or raised allowances.
+
 `pnpm test` preloads `workers/accounts/test/no-network.mjs`, so no test can reach
 GitHub. Include that `--import` when running a single test file:
 

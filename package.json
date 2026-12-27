@@ -13,7 +13,7 @@
     "test:auth": "node --test packages/auth-core/test/*.test.mjs",
     "test:d1": "node --test --test-concurrency=1 test/local-*.test.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "lint": "eslint packages workers tools",
+    "lint": "node tools/modularity/lint.mjs",
     "unused": "knip",
     "deps": "depcruise packages/auth-core/src packages/idp/src workers/accounts/src --config .dependency-cruiser.cjs",
     "mutation": "node tools/mutation/run.mjs full",
