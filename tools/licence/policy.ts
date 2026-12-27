@@ -14,7 +14,7 @@
 import { DEV_LICENCE_EXCEPTIONS, type LicenceException } from './exceptions.ts';
 import { isSatisfiedBy, licenceIds } from './spdx.ts';
 
-export const PRODUCTION_LICENCES: ReadonlySet<string> = new Set([
+const PRODUCTION_LICENCES: ReadonlySet<string> = new Set([
   'MIT',
   'ISC',
   'BSD-2-Clause',
@@ -23,7 +23,7 @@ export const PRODUCTION_LICENCES: ReadonlySet<string> = new Set([
   'OFL-1.1',
 ]);
 
-export const DEV_ONLY_LICENCES: ReadonlySet<string> = new Set(['MPL-2.0']);
+const DEV_ONLY_LICENCES: ReadonlySet<string> = new Set(['MPL-2.0']);
 
 const DEV_LICENCES: ReadonlySet<string> = new Set([...PRODUCTION_LICENCES, ...DEV_ONLY_LICENCES]);
 
@@ -31,11 +31,11 @@ const DEV_LICENCES: ReadonlySet<string> = new Set([...PRODUCTION_LICENCES, ...DE
 const NEVER_ALLOWED = /^(GPL|AGPL|SSPL|BUSL)(-|$| )/i;
 
 /** True if the identifier is in the GPL/AGPL (or SSPL/BUSL) family. */
-export function isNeverAllowed(id: string): boolean {
+function isNeverAllowed(id: string): boolean {
   return NEVER_ALLOWED.test(id);
 }
 
-export type Scope = 'production' | 'dev';
+type Scope = 'production' | 'dev';
 
 /** One installed package as the gate sees it. */
 export interface PackageLicence {
@@ -93,7 +93,7 @@ export function checkPackage(
  * construction), never GPL/AGPL-family, a parseable licence and a reason.
  * Returns the problems found (empty when the list is valid).
  */
-export function validateExceptions(exceptions: readonly LicenceException[]): string[] {
+function validateExceptions(exceptions: readonly LicenceException[]): string[] {
   const problems: string[] = [];
   const seen = new Set<string>();
   for (const e of exceptions) {
