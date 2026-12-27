@@ -84,7 +84,7 @@ async function protocol(c: Accounts) {
 
 async function login(c: Accounts) {
   const { origin, store, provider, now, formKey, stateKey, rateKey } = c.var.services;
-  return await signInRoutes(c.req.raw, origin, store, provider, now, formKey, stateKey, rateKey) ?? missingPage(c.req.raw);
+  return await signInRoutes(c.req.raw, { origin, store, provider, now, formKey, stateKey, rateKey }) ?? missingPage(c.req.raw);
 }
 
 async function management(c: Accounts) {

@@ -148,7 +148,7 @@ test('unrecognized errors, methods and non-browser requests keep their fallback'
 test('expired and cancelled sign-in recovery', async t => {
   for (const home of [null, 'https://run.example/']) {
     const req = request('/login?retry=1&return_to=/authorize/resume/expired');
-    const res = await signInRoutes(req, origin, { runHome: async () => home });
+    const res = await signInRoutes(req, { origin, store: { runHome: async () => home } });
     pin(home ?? 'local', await res.text());
   }
   const f = fixture();

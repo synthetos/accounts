@@ -12,7 +12,7 @@ import { origin } from './fixture.mjs';
 test('expired sign-in retry offers the configured Run home or the local account', async () => {
   for (const home of [null, 'https://run.example/']) {
     const request = new Request(origin + '/login?retry=1&return_to=/authorize/resume/expired');
-    const result = await signInRoutes(request, origin, { runHome: async () => home });
+    const result = await signInRoutes(request, { origin, store: { runHome: async () => home } });
     assert.equal(result.status, 400);
     const html = await result.text();
     assert.ok(html.includes('href="' + (home ?? '/account') + '"'));
