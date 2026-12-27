@@ -195,7 +195,7 @@ test('confidential clients must supply a verifier even with valid Basic credenti
     const flow=await f.authorize('forum-synthetos');
     const response=await f.call('/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Authorization:`Basic ${btoa('forum-synthetos:forum-secret')}`},
       body:new URLSearchParams({grant_type:'authorization_code',code:flow.code,redirect_uri:forumRedirect})});
-    assert.equal(response.status,400);assert.equal((await response.json()).error,'invalid_grant');
+    assert.equal(response.status,400);assert.equal((await response.json()).error,'invalid_request');
     assert.equal(f.db.prepare('SELECT used_at FROM auth_codes').get().used_at,null);
     assert.equal((await f.forumExchange(flow)).status,200);
   } finally { f.close(); }

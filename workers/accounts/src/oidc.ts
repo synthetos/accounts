@@ -1,9 +1,9 @@
 import { capabilities, type Role, type Capability } from './roles.ts';
-import { clearHostCookie, hashToken, hostCookie, pkceChallenge, randomToken, readHostCookie, signIdToken } from '../../../packages/auth-core/src/index.ts';
+import { AuthError, clearHostCookie, hashToken, hostCookie, pkceChallenge, randomToken, readHostCookie, signIdToken } from '../../../packages/auth-core/src/index.ts';
 import { base64url, decodeBase64url, utf8 } from '../../../packages/auth-core/src/encoding.ts';
 import type { Env } from './app.ts';
 import { OidcStore, type Authorization, type Client, type Identity, type Session } from './oidc-store.ts';
-import { check, key, keyedHash, readBody, seal, single, unseal } from './security.ts';
+import { check, HttpError, key, keyedHash, readBody, seal, single, unseal } from './security.ts';
 import { Store } from './store.ts';
 import { confidentialClient } from './client-auth.ts';
 
@@ -35,12 +35,13 @@ export function enabledStore(env: Env): OidcStore {
   check(env.AUTH_ENABLED === 'true' && env.IDENTITY, 503, 'service_unavailable'); issuer(env);
   return new OidcStore(env.IDENTITY);
 }
-function redirect(client: Client, value: string): void {
+function redirect(client: Client, value: string, mismatch = 'request_refused'): void {
   bounded(value, 2048);
+  check(URL.canParse(value));
   const url = new URL(value);
   check(url.protocol === 'https:' && !url.username && !url.password && !url.hash);
   const registered: unknown = JSON.parse(client.redirect_uris_json);
-  check(Array.isArray(registered) && registered.includes(value));
+  check(Array.isArray(registered) && registered.includes(value), 400, mismatch);
   // The run binding has one callback; deployment registration must not create ambiguous return paths.
   if (client.id === 'run') check(registered.length === 1 && client.kind === 'binding');
 }
@@ -93,8 +94,14 @@ async function signing(env: Env): Promise<{ privateKey: CryptoKey; kid: string; 
   return { privateKey, kid: current.kid, keys };
 }
 async function exchange(env: Env, client: Client, code: string, verifier: string, context: { redirectUri: string; device: string | null; shared: boolean }, now: number): Promise<ExchangeResult> {
-  redirect(client, context.redirectUri);
-  const codeHash = await tokenHash(code); const challenge = await pkceChallenge(verifier);
+  redirect(client, context.redirectUri, client.kind === 'confidential' ? 'invalid_grant' : 'request_refused');
+  const codeHash = await tokenHash(code).catch(error => {
+    if (client.kind === 'confidential' && (error instanceof HttpError || error instanceof AuthError)) {
+      throw new HttpError(400, 'invalid_grant');
+    }
+    throw error;
+  });
+  const challenge = await pkceChallenge(verifier);
   const signer = await signing(env);
   const token = randomToken();
   const row = await enabledStore(env).redeem({ codeHash, challenge, client: client.id, kind: client.kind,
@@ -142,10 +149,11 @@ export async function oidc(request: Request, env: Env, now: number): Promise<Res
     const client = await confidentialClient(request, store);
     const body = new URLSearchParams(await readBody(request, 8192));
     for (const name of body.keys()) check(['grant_type','code','code_verifier','redirect_uri'].includes(name) && body.getAll(name).length === 1);
-    check(single(body, 'grant_type') === 'authorization_code');
+    check(single(body, 'grant_type') === 'authorization_code', 400, 'unsupported_grant_type');
     const result = await exchange(env, client, single(body, 'code'), single(body, 'code_verifier'),
       { redirectUri: single(body, 'redirect_uri'), device: null, shared: false }, now);
-    return Response.json({ access_token: result.sessionToken, token_type: 'Bearer', expires_in: result.expiresIn, id_token: result.idToken, scope: 'openid' });
+    return Response.json({ access_token: result.sessionToken, token_type: 'Bearer', expires_in: result.expiresIn, id_token: result.idToken, scope: 'openid' },
+      { headers: { Pragma: 'no-cache' } });
   }
   if (request.method !== 'GET' || (url.pathname !== '/authorize' && !url.pathname.startsWith('/authorize/resume/'))) return null;
   check(env.IDENTITY && env.OAUTH_STATE_KEY && env.RATE_KEY, 503, 'service_unavailable');
