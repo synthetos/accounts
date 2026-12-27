@@ -107,3 +107,16 @@ test('add-person lookups are rate limited per administrator session', async () =
     assert.equal((await f.add()).status, 429);
   } finally { f.close(); }
 });
+
+test('People accepts 500 multibyte characters while enforcing field and request limits', async t => {
+  const f = await adminFixture();
+  t.after(f.close);
+  const reason = '漢'.repeat(500);
+  const add = text => f.post('add', { login: 'new-person', role: 'tester', reason: text });
+  assert.equal((await add(reason)).status, 303);
+  assert.equal((await f.roles.audit('45678'))[0].reason, reason);
+  assert.equal((await f.change('45678', 'member', reason)).status, 303);
+  assert.equal((await f.change('45678', 'tester', reason + '漢')).status, 400);
+  assert.equal((await f.change('45678', 'tester', '漢'.repeat(1000))).status, 413);
+  assert.equal((await f.roles.audit('45678')).length, 2);
+});
