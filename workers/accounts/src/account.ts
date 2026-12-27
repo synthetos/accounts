@@ -1,10 +1,10 @@
-import { assertFormMutation, clearHostCookie, createPkce, hashToken, hostCookie, randomToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
+import { clearHostCookie, createPkce, hashToken, hostCookie, randomToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
 import type { IdentityProvider } from '../../../packages/idp/src/index.ts';
-import type { Env } from './app.ts';
+import type { Env, Guards } from './app.ts';
 import { AccountStore } from './account-store.ts';
 import { accountMessage, accountPage, confirmSignOut, continueToGitHub } from './account-page.ts';
 import { Store, type AccountSession } from './store.ts';
-import { check, keyedHash, key, readBody, seal, single, unseal } from './security.ts';
+import { check, seal, single, unseal } from './security.ts';
 
 const routes: Readonly<Record<string, string>> = { '/account/step-up': 'step_up', '/account/identities/link': 'link',
     '/account/identities/unlink': 'unlink', '/account/sessions/revoke': 'revoke', '/account/sessions/revoke-all': 'revoke_all',
@@ -22,6 +22,7 @@ export function coarseClient(request: Request): { device: string; country: strin
 }
 
 interface AccountOptions {
+  guards: Guards;
   provider: IdentityProvider;
   now: number;
   formKey: CryptoKey;
@@ -100,12 +101,12 @@ async function managementCallback(context: AccountContext, url: URL, hash: strin
 }
 
 async function verifiedTarget(context: AccountContext, session: AccountSession, action: string): Promise<string | null> {
-  const { request, env, formKey, now } = context;
-  const body = new URLSearchParams(await readBody(request, 4096));
+  const { guards } = context;
+  const body = new URLSearchParams(await guards.body('account'));
   const target = action === 'revoke' ? single(body, 'session') : action === 'unlink' ? single(body, 'identity') : null;
   if (target !== null) check(target.length <= 100 && !/[\s\x00-\x1f]/.test(target));
   for (const name of body.keys()) check(['csrf', ...(action === 'revoke' ? ['session'] : action === 'unlink' ? ['identity'] : [])].includes(name) && body.getAll(name).length === 1);
-  await assertFormMutation(request, env.ACCOUNT_ORIGIN, formKey, session.id, target === null ? action : `${action}:${target}`, single(body, 'csrf'), now);
+  await guards.form(session.id, target === null ? action : `${action}:${target}`, body);
   return target;
 }
 
@@ -128,7 +129,7 @@ async function mutateAccount(context: AccountContext, hash: string, session: Acc
 
 async function startVerification(context: AccountContext, hash: string, session: AccountSession, purpose: 'step_up' | 'link'): Promise<AccountResponse> {
   const { env, db, now, stateKey, provider } = context;
-  await new Store(env.IDENTITY).rateLimit(await keyedHash(`management:${session.id}`, await key(env.RATE_KEY, 'HMAC')), now);
+  await context.guards.rate.management(session.id);
   const state = randomToken(); const nonce = randomToken(); const pkce = await createPkce();
   const stateHash = await hashToken(state); const nonceHash = await hashToken(nonce);
   const encrypted = await seal(pkce.verifier, stateKey, `${env.ACCOUNT_ORIGIN}|management|${purpose}|${session.id}|${stateHash}|${nonceHash}`);

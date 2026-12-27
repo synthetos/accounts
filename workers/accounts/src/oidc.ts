@@ -1,9 +1,9 @@
 import { capabilities, type Role, type Capability } from './roles.ts';
 import { AuthError, clearHostCookie, hashToken, hostCookie, pkceChallenge, randomToken, readHostCookie, signIdToken } from '../../../packages/auth-core/src/index.ts';
 import { base64url, decodeBase64url, utf8 } from '../../../packages/auth-core/src/encoding.ts';
-import type { Env } from './app.ts';
+import type { Env, Guards } from './app.ts';
 import { OidcStore, type Authorization, type Client, type Identity, type Session } from './oidc-store.ts';
-import { check, HttpError, key, keyedHash, readBody, seal, single, unseal } from './security.ts';
+import { check, HttpError, key, seal, single, unseal } from './security.ts';
 import { Store } from './store.ts';
 import { confidentialClient } from './client-auth.ts';
 
@@ -118,7 +118,7 @@ export async function exchangeRun(env: Env, code: string, verifier: string, cont
   return exchange(env, client, code, verifier, { redirectUri: context.redirectUri, device: context.deviceRecordId, shared: context.sharedComputer ?? false }, now);
 }
 /** Called inside the application's response-header wrapper. All failures are local, never redirected to an unverified URI. */
-export async function oidc(request: Request, env: Env, now: number): Promise<Response | null> {
+export async function oidc(request: Request, env: Env, now: number, guards: Guards): Promise<Response | null> {
   const url = new URL(request.url); const origin = issuer(env);
   const store = enabledStore(env);
   if (request.method === 'GET' && url.pathname === '/.well-known/openid-configuration') {
@@ -132,8 +132,8 @@ export async function oidc(request: Request, env: Env, now: number): Promise<Res
   if (request.method === 'GET' && url.pathname === '/jwks') return Response.json({ keys: (await signing(env)).keys });
   if (request.method === 'POST' && url.pathname === '/introspect') {
     const client = await confidentialClient(request, store);
-    await store.limitIntrospection(client.id, now);
-    const body = new URLSearchParams(await readBody(request, 8192));
+    await guards.rate.introspect(store, client.id);
+    const body = new URLSearchParams(await guards.body('protocol'));
     for (const name of body.keys()) check(['token','token_type_hint'].includes(name) && body.getAll(name).length === 1);
     const token = single(body, 'token');
     // Unknown hints are ignored. Malformed/foreign/expired tokens all disclose only active:false.
@@ -147,7 +147,7 @@ export async function oidc(request: Request, env: Env, now: number): Promise<Res
   }
   if (request.method === 'POST' && url.pathname === '/token') {
     const client = await confidentialClient(request, store);
-    const body = new URLSearchParams(await readBody(request, 8192));
+    const body = new URLSearchParams(await guards.body('protocol'));
     for (const name of body.keys()) check(['grant_type','code','code_verifier','redirect_uri'].includes(name) && body.getAll(name).length === 1);
     check(single(body, 'grant_type') === 'authorization_code', 400, 'unsupported_grant_type');
     const result = await exchange(env, client, single(body, 'code'), single(body, 'code_verifier'),
@@ -170,7 +170,7 @@ export async function oidc(request: Request, env: Env, now: number): Promise<Res
         const target = new URL(flow.redirectUri); target.searchParams.set('error','login_required'); target.searchParams.set('state',flow.state);
         return new Response(null, { status: 303, headers: { Location: target.href } });
       }
-      await new Store(env.IDENTITY).rateLimit(await keyedHash(`authorize:${request.headers.get('CF-Connecting-IP') ?? 'missing-edge-ip'}`, await key(env.RATE_KEY, 'HMAC')), now);
+      await guards.rate.authorize();
       const resume = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2,'0')).join('');
       const nonce = randomToken(); const hash = await hashToken(resume); const nonceHash = await hashToken(nonce);
       await store.startResume(hash, nonceHash, await seal(url.searchParams.toString(), stateKey, `${origin}|${hash}|${nonceHash}`), now);

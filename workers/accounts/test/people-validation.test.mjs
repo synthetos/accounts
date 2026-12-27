@@ -11,7 +11,7 @@ const formKey = f => key(f.env.FORM_KEY, 'HMAC');
 for (const missing of ['IDENTITY', 'ACCOUNT_ORIGIN']) {
   test(`people refuses missing ${missing} configuration explicitly`, async () => {
     const f = await adminFixture(); try {
-      await assert.rejects(people(request(f), { ...f.env, [missing]: undefined }, f.now, await formKey(f)),
+      await assert.rejects(people(request(f), { ...f.env, [missing]: undefined }, { now: f.now, formKey: await formKey(f) }),
         { status: 503, message: 'service_unavailable' });
     } finally { f.close(); }
   });
@@ -20,26 +20,26 @@ for (const missing of ['IDENTITY', 'ACCOUNT_ORIGIN']) {
 test('people refuses an unknown session with Access denied', async () => {
   const f = await adminFixture(); try {
     f.sid = '__Host-acct_sid=' + Buffer.alloc(32, 5).toString('base64url');
-    await assert.rejects(people(request(f), f.env, f.now, await formKey(f)), { status: 403, message: 'Access denied.' });
+    await assert.rejects(people(request(f), f.env, { now: f.now, formKey: await formKey(f) }), { status: 403, message: 'Access denied.' });
   } finally { f.close(); }
 });
 
 test('admin GET returns a form-enabled HTML response', async () => {
   const f = await adminFixture(); try {
-    const result = await people(request(f), f.env, f.now, await formKey(f));
+    const result = await people(request(f), f.env, { now: f.now, formKey: await formKey(f) });
     assert.deepEqual({ status: result.status, html: result.html, form: result.form }, { status: 200, html: true, form: true });
   } finally { f.close(); }
 });
 
 test('unsupported admin paths return a useful not-found response', async () => {
   const f = await adminFixture(); try {
-    assert.deepEqual(await people(request(f, '/admin/people/unknown'), f.env, f.now, await formKey(f)), { status: 404, body: 'Not found.' });
+    assert.deepEqual(await people(request(f, '/admin/people/unknown'), f.env, { now: f.now, formKey: await formKey(f) }), { status: 404, body: 'Not found.' });
   } finally { f.close(); }
 });
 
 test('unsupported root methods do not render the administration page', async () => {
   const f = await adminFixture(); try {
-    assert.deepEqual(await people(request(f, '/admin/people', { method: 'PUT' }), f.env, f.now, await formKey(f)), { status: 404, body: 'Not found.' });
+    assert.deepEqual(await people(request(f, '/admin/people', { method: 'PUT' }), f.env, { now: f.now, formKey: await formKey(f) }), { status: 404, body: 'Not found.' });
   } finally { f.close(); }
 });
 

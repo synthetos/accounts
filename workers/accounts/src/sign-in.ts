@@ -1,7 +1,8 @@
+import type { Guards } from './app.ts';
 import type { IdentityProvider } from '../../../packages/idp/src/index.ts';
-import { assertFormMutation, clearHostCookie, createFormToken, createPkce, hashToken, hostCookie, randomToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
+import { clearHostCookie, createFormToken, createPkce, hashToken, hostCookie, randomToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
 import { ACCOUNT_ABSOLUTE, type Store } from './store.ts';
-import { check, key, keyedHash, readBody, returnPath, seal, single, unseal } from './security.ts';
+import { check, returnPath, seal, single, unseal } from './security.ts';
 import { coarseClient } from './account.ts';
 import { response } from './http.ts';
 import { page } from './page.ts';
@@ -48,7 +49,7 @@ interface SignInOptions {
   readonly now: number;
   readonly formKey: CryptoKey;
   readonly stateKey: CryptoKey;
-  readonly rateKey: string;
+  readonly guards: Guards;
 }
 
 async function showLogin(request: Request, url: URL, options: SignInOptions): Promise<Response> {
@@ -67,14 +68,12 @@ async function showLogin(request: Request, url: URL, options: SignInOptions): Pr
 }
 
 async function startLogin(request: Request, callback: string, options: SignInOptions): Promise<Response> {
-  const { origin, store, provider, now, formKey, stateKey, rateKey } = options;
+  const { origin, store, provider, now, stateKey, guards } = options;
   const nonce = readHostCookie(request.headers.get('Cookie'), PREAUTH); check(nonce, 403);
-  const body = new URLSearchParams(await readBody(request, 4096));
+  const body = new URLSearchParams(await guards.body('account'));
   const returnTo = returnPath(single(body, 'return_to'), origin);
-  await assertFormMutation(request, origin, formKey, nonce, `login:${returnTo}`, single(body, 'csrf'), now);
-  // CF-Connecting-IP is set by Cloudflare; no X-Forwarded-For fallback. Missing metadata shares one fail-safe bucket.
-  const bucket = await keyedHash(request.headers.get('CF-Connecting-IP') ?? 'missing-edge-ip', await key(rateKey, 'HMAC'));
-  await store.rateLimit(bucket, now);
+  await guards.form(nonce, `login:${returnTo}`, body);
+  await guards.rate.login();
   const state = randomToken(); const oauthNonce = randomToken(); const pkce = await createPkce();
   const stateHash = await hashToken(state); const nonceHash = await hashToken(oauthNonce);
   const encrypted = await seal(pkce.verifier, stateKey, `${origin}|${stateHash}|${nonceHash}`);

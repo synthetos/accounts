@@ -1,20 +1,23 @@
-import { assertFormMutation, createFormToken, hashToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
+import { createFormToken, hashToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
 import type { ProviderProfile } from '../../../packages/idp/src/index.ts';
-import type { Env } from './app.ts';
+import type { Env, Guards } from './app.ts';
 import type { AccountResponse } from './account.ts';
 import { Store } from './store.ts';
 import { RoleStore } from './role-store.ts';
 import { isRole } from './roles.ts';
-import { check, readBody, single } from './security.ts';
+import { check, single } from './security.ts';
 import { githubPerson } from './github-person.ts';
 import { peoplePage, peopleQuery } from './people-page.ts';
 
-// A UTF-16 unit can take nine bytes after UTF-8 percent encoding.
-// Keep a separate allowance for the form token and the other bounded fields.
-const REASON_LIMIT = 500;
-const PEOPLE_FORM_BYTES = 9 * REASON_LIMIT + 512;
+import { REASON_LIMIT } from './middleware/body.ts';
 
-export async function people(request: Request, env: Env, now: number, formKey: CryptoKey,
+interface PeopleOptions {
+  readonly now: number;
+  readonly formKey: CryptoKey;
+  readonly guards: Guards;
+}
+
+export async function people(request: Request, env: Env, { now, formKey, guards }: PeopleOptions,
   lookup: (login: string) => Promise<ProviderProfile> = githubPerson): Promise<AccountResponse | null> {
   const url = new URL(request.url);
   if (url.pathname !== '/admin/people' && !url.pathname.startsWith('/admin/people/')) return null;
@@ -40,10 +43,10 @@ export async function people(request: Request, env: Env, now: number, formKey: C
   check(session.role === 'admin', 403, 'Access denied.');
   if (request.method !== 'POST' || !['/admin/people/add', '/admin/people/change'].includes(url.pathname)) return { status: 404, body: 'Not found.' };
   const add = url.pathname.endsWith('/add');
-  const body = new URLSearchParams(await readBody(request, PEOPLE_FORM_BYTES));
+  const body = new URLSearchParams(await guards.body('people'));
   const allowed = ['csrf', 'role', 'reason', ...(add ? ['login'] : ['github_id', 'revision'])];
   for (const name of body.keys()) check(allowed.includes(name) && body.getAll(name).length === 1);
-  await assertFormMutation(request, env.ACCOUNT_ORIGIN, formKey, session.id, 'people', single(body, 'csrf'), now);
+  await guards.form(session.id, 'people', body);
   const { search, filter } = directoryFilter(url);
   const query = add ? '' : peopleQuery(search, filter);
   const value = single(body, 'role');
@@ -53,7 +56,7 @@ export async function people(request: Request, env: Env, now: number, formKey: C
   let target: string; let profile: ProviderProfile | undefined;
   if (add) {
     const login = single(body, 'login').replace(/^@/, ''); check(/^[a-zA-Z0-9-]{1,39}$/.test(login));
-    await new Store(env.IDENTITY).rateLimit(`people:${session.id}`, now);
+    await guards.rate.people(session.id);
     profile = await lookup(login); target = profile.subject;
   } else { target = single(body, 'github_id'); }
   check(/^[1-9][0-9]{0,15}$/.test(target) && Number.isSafeInteger(Number(target)));
