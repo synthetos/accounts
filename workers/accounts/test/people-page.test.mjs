@@ -84,18 +84,18 @@ for (const [role, expected] of [[null, 'No access'], ['tester', 'tester']]) {
 }
 
 test('audit timestamps are formatted as UTC seconds with readable date and time', () => {
-  assert.match(page(), /<td>2023-11-14 22:13:20 UTC<\/td>/);
+  assert.match(page(), /<td data-label="When">2023-11-14 22:13:20 UTC<\/td>/);
 });
 
 for (const [oldRole, newRole, expected] of [[null, 'member', 'No access → member'], ['tester', null, 'tester → No access']]) {
   test(`audit describes ${expected}`, () => {
-    assert.ok(peoplePage([], [{ ...event, oldRole, newRole }], '', null).includes(`<td>${expected}</td>`));
+    assert.ok(peoplePage([], [{ ...event, oldRole, newRole }], '', null).includes(`<td data-label="Change">${expected}</td>`));
   });
 }
 
 for (const [actor, expected] of [[null, 'System'], ['boss<', '@boss&lt;']]) {
   test(`audit attributes a ${actor === null ? 'system' : 'human'} change`, () => {
-    assert.ok(peoplePage([], [{ ...event, actor }], '', null).includes(`<td>${expected}</td><td>Bench access</td>`));
+    assert.ok(peoplePage([], [{ ...event, actor }], '', null).includes(`<td data-label="Changed by">${expected}</td><td data-label="Reason">Bench access</td>`));
   });
 }
 
