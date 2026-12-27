@@ -8,6 +8,7 @@ import { response } from './http.ts';
 import { signInRoutes } from './sign-in.ts';
 import { githubWebhook } from './github-webhook.ts';
 import { people } from './people.ts';
+import { formProblem, missingPage } from './recovery.ts';
 import { page, accountStyles, signInProblem } from './page.ts';
 import type { ProviderProfile } from '../../../packages/idp/src/index.ts';
 import { account } from './account.ts';
@@ -58,18 +59,20 @@ export function createApp(deps: { provider?: IdentityProvider; now?: () => numbe
 
         if (url.pathname === '/assets/accounts.css' && request.method === 'GET') return response(accountStyles, 200, { 'Content-Type': 'text/css; charset=utf-8' });
         const administration = await people(request, env, now, formKey, deps.lookupPerson);
+        if (administration?.status === 404) return missingPage(request);
         if (administration) return response(administration.html ? page(administration.body ?? '') : administration.body, administration.status, administration.headers, administration.html, false, administration.form);
 
         const protocolResponse = await oidc(request, env, now);
         if (protocolResponse) return response(protocolResponse.body === null ? null : await protocolResponse.text(), protocolResponse.status, protocolResponse.headers);
 
         const management = await account(request, env, provider, now, formKey, stateKey, clock);
+        if (management?.status === 404) return missingPage(request);
         if (management) return response(management.html ? page(management.body ?? '') : management.body, management.status, management.headers, management.html, false, management.form);
 
         const signIn = await signInRoutes(request, origin, store, provider, now, formKey, stateKey, env.RATE_KEY);
         if (signIn) return signIn;
         if (url.pathname === '/webhooks/github' && request.method === 'POST') return await githubWebhook(request, store, env.GITHUB_WEBHOOK_SECRET, now);
-        return response('Not found.', 404);
+        return missingPage(request);
       } catch (error) {
         // Never log the request, URL, upstream error, token, code, state or cookie.
         const path = new URL(request.url).pathname;
@@ -93,9 +96,9 @@ export function createApp(deps: { provider?: IdentityProvider; now?: () => numbe
             const html = signInProblem(new URL(request.url).pathname, error.status, error.message);
             if (html) return response(html, error.status, {}, true);
           }
-          return response(error.message, error.status);
+          return formProblem(request, path, error.status, error.message) ?? response(error.message, error.status);
         }
-        if (error instanceof AuthError) return response('request_refused', 403);
+        if (error instanceof AuthError) return formProblem(request, path, 403, error.code) ?? response('request_refused', 403);
         if (error instanceof ProviderError) return response('sign_in_unavailable', 502);
         return response('service_unavailable', 503);
       }
