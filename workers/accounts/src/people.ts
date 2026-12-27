@@ -1,6 +1,7 @@
 import { createFormToken, hashToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
 import type { ProviderProfile } from '../../../packages/idp/src/index.ts';
-import type { Env, Guards } from './app.ts';
+import type { Env } from './app.ts';
+import type { Guards } from './middleware/guards.ts';
 import type { AccountResponse } from './account.ts';
 import { Store, type AccountSession } from './store.ts';
 import { RoleStore } from './role-store.ts';

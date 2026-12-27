@@ -112,7 +112,7 @@ for (const length of [42, 44]) {
     const request = new Request(origin + '/auth/github/callback?state=' + state + '&code=fixture-code',
       { headers: { Cookie: flow.cookie } });
     const store = new Store(f.env.IDENTITY, f.env.GITHUB_ALLOWED_IDS);
-    await assert.rejects(signInRoutes(request, { origin, store, now: f.now }), { status: 400, message: 'request_refused' });
+    await assert.rejects(signInRoutes(request, store, { now: f.now }, { origin }), { status: 400, message: 'request_refused' });
     assert.equal(consume.mock.callCount(), 0);
     assert.deepEqual(stored(), before);
     assert.equal(f.exchangeCalls, 0);

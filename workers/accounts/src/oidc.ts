@@ -1,7 +1,8 @@
 import { capabilities, type Role, type Capability } from './roles.ts';
 import { AuthError, clearHostCookie, hashToken, hostCookie, pkceChallenge, randomToken, readHostCookie, signIdToken } from '../../../packages/auth-core/src/index.ts';
 import { base64url, decodeBase64url, utf8 } from '../../../packages/auth-core/src/encoding.ts';
-import type { Env, Guards } from './app.ts';
+import type { Env } from './app.ts';
+import type { Guards } from './middleware/guards.ts';
 import { OidcStore, type Authorization, type Client, type Identity, type Session } from './oidc-store.ts';
 import { check, HttpError, key, seal, single, unseal } from './security.ts';
 import { Store } from './store.ts';

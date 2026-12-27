@@ -22,7 +22,7 @@ async function render(t, path, name = 'Ada') {
   }));
   const formKey = await crypto.subtle.importKey('raw', new Uint8Array(32), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const request = new Request(origin + path, { headers: { Cookie: '__Host-acct_sid=' + 'A'.repeat(43) } });
-  const response = await account(request, env, { provider: null, now, formKey, stateKey: null, clock: () => now });
+  const response = await account(request, env, { now, formKey }, { provider: null });
   assert.equal(response.status, 200);
   assert.equal(response.html, true);
   assert.equal(response.form, true);

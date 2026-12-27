@@ -1,3 +1,4 @@
+import { oauthFlow, sessionForms } from './session.ts';
 import { formGuard } from './middleware/csrf.ts';
 import { bodyReader } from './middleware/body.ts';
 import { rateLimits } from './middleware/rate.ts';
@@ -74,10 +75,11 @@ async function setup(env: Env, request: Request, deps: Dependencies) {
     form: formGuard(request, { origin, formKey, now }),
     rate: rateLimits(request, db, { store, rateKey, now }),
   };
-  return { origin, now, clock, provider, store, formKey, stateKey, guards, webhook };
+  const forms = sessionForms(now, formKey, guards);
+  const oauth = oauthFlow(origin, provider, stateKey, clock);
+  return { now, store, formKey, guards, webhook, forms, oauth };
 }
 
-export type Guards = Awaited<ReturnType<typeof setup>>['guards'];
 type Bindings = { Bindings: Env; Variables: { services: Awaited<ReturnType<typeof setup>> } };
 type Accounts = Context<Bindings>;
 
@@ -94,13 +96,13 @@ async function protocol(c: Accounts) {
 }
 
 async function login(c: Accounts) {
-  const { origin, store, provider, now, formKey, stateKey, guards } = c.var.services;
-  return await signInRoutes(c.req.raw, { origin, store, provider, now, formKey, stateKey, guards }) ?? missingPage(c.req.raw);
+  const { store, forms, oauth } = c.var.services;
+  return await signInRoutes(c.req.raw, store, forms, oauth) ?? missingPage(c.req.raw);
 }
 
 async function management(c: Accounts) {
-  const { provider, now, formKey, stateKey, clock, guards } = c.var.services;
-  const result = await account(c.req.raw, c.env, { provider, now, formKey, stateKey, clock, guards });
+  const { forms, oauth } = c.var.services;
+  const result = await account(c.req.raw, c.env, forms, oauth);
   if (!result && c.req.path === '/auth/github/callback') return login(c);
   return render(c.req.raw, result);
 }
