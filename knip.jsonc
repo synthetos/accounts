@@ -1,0 +1,10 @@
+{
+  // tools/mutation/run.mjs invokes Stryker's bin file through Node.
+  "ignoreDependencies": ["@stryker-mutator/core"],
+  // Local Worker fixtures resolve Wrangler and Miniflare from ci/deploy-toolchain.
+  "ignoreIssues": {
+    "test/browser/login-server.mjs": ["unlisted"],
+    "test/support/worker-runtime.mjs": ["unlisted"],
+    "test/local-worker.test.mjs": ["unlisted"]
+  }
+}

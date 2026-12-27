@@ -80,3 +80,12 @@ test('browser gate exercises the built artifact without deployment credentials',
   const mutation = JSON.parse(readFileSync('stryker.config.json', 'utf8'));
   assert.deepEqual(mutation.mutate, ['packages/auth-core/src/**/*.ts', 'packages/idp/src/**/*.ts', 'workers/accounts/src/**/*.ts', '!workers/accounts/src/**/*.d.ts']);
 });
+
+test('verification requires Knip on every push and pull request', () => {
+  const { jobs } = JSON.parse(readFileSync('.github/workflows/ci.yml', 'utf8'));
+  const step = jobs.verify.steps.find(s => s.run === 'pnpm unused');
+  assert.ok(step);
+  assert.equal(step.if, undefined);
+  assert.equal(step['continue-on-error'], undefined);
+  assert.equal(JSON.parse(readFileSync('package.json', 'utf8')).scripts.unused, 'knip');
+});
