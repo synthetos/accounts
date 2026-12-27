@@ -27,7 +27,7 @@ test('new-person form defaults to member with the complete role choices', () => 
 
 test('role selects contain only option elements without stray text', () => {
   const selects = [...page().matchAll(/<select\b[^>]*>([\s\S]*?)<\/select>/g)];
-  assert.deepEqual(selects.map(([, body]) => body.replace(/<option\b[^>]*>[^<]*<\/option>/g, '')), ['', '']);
+  assert.deepEqual(selects.map(([, body]) => body.replace(/<option\b[^>]*>[^<]*<\/option>/g, '')), ['', '', '']);
 });
 
 test('multi-person and multi-event table bodies contain only rows', () => {
@@ -47,7 +47,7 @@ test('admins can submit a new-person lookup with CSRF and a reason', () => {
 });
 
 test('moderators have no mutation forms or change-access column', () => {
-  assert.doesNotMatch(page(null), /method="post"|name="csrf"|name="role"|name="reason"|Change access|Add person/);
+  assert.doesNotMatch(page(null), /method="post"|name="csrf"|aria-label="Role for|name="reason"|Change access|Add person/);
 });
 
 for (const [csrf, expected] of [[null, 'Read-only access. Administrators manage roles.'], ['token', 'Manage who can sign in and connect to machines.']]) {
