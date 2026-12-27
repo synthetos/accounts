@@ -18,6 +18,15 @@ export function formProblem(request: Request, path: string, status: number, reas
   if (people && status === 409 && reason === 'This changed since you loaded the page. Refresh and try again.') {
     return problem('<h2>This row changed</h2><p>Check the current role before making another change.</p><a href="/admin/people">Back to People</a>');
   }
+  if (people && status === 409) {
+    const conflicts = [
+      'This person already has access, change it in their row.',
+      'The last administrator cannot be removed or demoted.',
+      'No change made. Refresh the people page and try again.',
+    ];
+    const message = conflicts.find(text => text === reason);
+    if (message) return problem(`<h2>Changes not saved</h2><p>${message}</p><a href="/admin/people">Back to People</a>`);
+  }
   if (people && status === 403 && reason === 'Access denied.') {
     return problem('<h2>Access denied</h2><p>Check that you’re signed in as an admin. Then try again.</p><a href="/account">Your account</a>');
   }
