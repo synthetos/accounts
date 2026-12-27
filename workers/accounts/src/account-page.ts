@@ -1,7 +1,7 @@
 import { Fragment, jsx, type JSXNode } from 'hono/jsx';
 import { createFormToken } from '../../../packages/auth-core/src/index.ts';
 import type { AccountResponse } from './account.ts';
-import type { Dashboard, ListedSession } from './account-store.ts';
+import type { Dashboard } from './account-store.ts';
 import type { AccountSession } from './store.ts';
 
 // Keep the original HTML spelling of void inputs and boolean attributes.
@@ -49,7 +49,7 @@ function labelTime(seconds: number): string {
   return new Date(seconds * 1000).toISOString().replace('T', ' ').replace('.000Z', ' UTC');
 }
 
-async function sessionRow(entry: ListedSession, sessionId: string, form: Form) {
+async function sessionRow(entry: Dashboard['sessions'][number], sessionId: string, form: Form) {
   const app = entry.client === 'run' ? 'Run' : entry.client === 'accounts' ? 'Accounts' : entry.client;
   const current = entry.id === sessionId;
   const device = entry.device || 'Unknown device';
