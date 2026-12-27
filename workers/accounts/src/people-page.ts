@@ -94,12 +94,14 @@ function table(caption: string, columns: string[], rows: JSXNode[], empty: strin
     h('tbody', null, rows.length ? rows : h('tr', null, h('td', { colspan: columns.length }, empty)))));
 }
 
-function peopleSection(people: Person[], search: string, csrf: string | null, filter: PeopleFilter) {
+function peopleSection(people: Person[], search: string, csrf: string | null, { filter, saved }: { filter: PeopleFilter; saved: boolean }) {
   const columns = ['Person', 'GitHub ID', 'Current role'];
   if (csrf !== null) columns.push('Change access');
   const query = peopleQuery(search, filter);
   const rows = people.slice(0, PEOPLE_PAGE_SIZE).map(person => personRow(person, csrf, query));
-  return h('section', null, h('h3', { id: 'search', tabindex: '-1' }, 'People'), searchForm(search, filter), line,
+  return h('section', null, h('h3', { id: 'search', tabindex: '-1' }, 'People'),
+    saved && h('p', { role: 'status' }, 'Role change saved. ', h('a', { href: '#audit' }, 'View role history')),
+    searchForm(search, filter), line,
     table(`Up to ${PEOPLE_PAGE_SIZE} people per page. The last admin must keep access.`, columns, rows, 'No people found.'), line,
     pagination(search, filter, people.length > PEOPLE_PAGE_SIZE));
 }
@@ -112,13 +114,13 @@ function history(audit: RoleAudit[], search: string, role: PeopleFilter['role'])
 }
 
 export function peoplePage(people: Person[], audit: RoleAudit[], search: string,
-  { csrf, filter = { role: '', page: 1 } }: { csrf: string | null, filter?: PeopleFilter }): string {
+  { csrf, filter = { role: '', page: 1 }, saved = false }: { csrf: string | null, filter?: PeopleFilter, saved?: boolean }): string {
   const content = h(Fragment, null,
     h('nav', { class: 'people-nav' }, h('a', { href: '/account' }, '← Your account'),
       h('a', { href: '#search' }, 'Search people'), h('a', { href: '#audit' }, 'Role history')),
     h('h2', null, 'People & access'), line,
     h('p', null, csrf === null ? 'You can view roles. Only admins can change them.' : 'Manage who can sign in and connect to machines.'), line,
     h('p', { class: 'secondary' }, 'Members can save their work. Testers, moderators and admins can connect. Moderators can view this page. Admins can manage access.'), line,
-    csrf !== null && addPerson(csrf), peopleSection(people, search, csrf, filter), line, history(audit, search, filter.role));
+    csrf !== null && addPerson(csrf), peopleSection(people, search, csrf, { filter, saved }), line, history(audit, search, filter.role));
   return formHtml(content);
 }

@@ -68,7 +68,7 @@ test('Save returns to the same People search, role and page', async t => {
     { ...fields, role: 'tester', reason: 'Bench access' });
   const saved = await submit(action);
   assert.equal(saved.status, 303);
-  assert.equal(saved.headers.get('Location'), url + '#search');
+  assert.equal(saved.headers.get('Location').replace(/&saved=rol_[\w-]{43}#search$/, ''), url);
   const result = await (await f.admin(saved.headers.get('Location'))).text();
   assert.deepEqual(ids(result), ids(html).slice(1));
   assert.equal((await submit(action)).status, 409);

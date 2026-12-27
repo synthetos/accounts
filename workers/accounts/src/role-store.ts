@@ -39,7 +39,13 @@ export class RoleStore extends PrimaryStore {
     search, search, search).first<{ items: string }>();
     return JSON.parse(row?.items ?? '[]') as RoleAudit[];
   }
-  async change(hash: string, target: string, role: Role | null, reason: string, now: number, source: ProviderProfile | string): Promise<void> {
+  async confirmsChange(id: string, actor: string, now: number): Promise<boolean> {
+    const row = await this.q('SELECT 1 AS saved FROM role_audit WHERE id=? AND actor_id=? AND at BETWEEN ? AND ?',
+      id, actor, now - 60, now).first<{ saved: number }>();
+    return row?.saved === 1;
+  }
+
+  async change(hash: string, target: string, role: Role | null, reason: string, now: number, source: ProviderProfile | string): Promise<string> {
     const profile = typeof source === 'string' ? null : source;
     const revision = typeof source === 'string' ? source : null;
     const audit = `rol_${randomToken()}`;
@@ -63,7 +69,7 @@ export class RoleStore extends PrimaryStore {
       if (error instanceof Error && error.message.includes('last_admin')) throw new HttpError(409, 'The last administrator cannot be removed or demoted.');
       throw error;
     }
-    if (results[profile ? 2 : 0]?.meta.changes === 1) return;
+    if (results[profile ? 2 : 0]?.meta.changes === 1) return audit;
     // Only classify a rejected write here. The audit INSERT enforces both guards atomically.
     const current = await this.q(`SELECT r.role,${REVISION} AS revision FROM users u JOIN identities i ON i.user_id=u.id
       LEFT JOIN roles r ON r.user_id=u.id WHERE i.provider='github' AND i.provider_subject=?`, target)
