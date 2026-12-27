@@ -1,3 +1,4 @@
+import { formHtml } from './form-html.ts';
 import { Fragment, jsx as h, type JSXNode } from 'hono/jsx';
 import { ROLES } from './roles.ts';
 import { PEOPLE_PAGE_SIZE, type PeopleFilter, type Person, type RoleAudit } from './role-store.ts';
@@ -118,6 +119,5 @@ export function peoplePage(people: Person[], audit: RoleAudit[], search: string,
     h('p', null, csrf === null ? 'You can view roles. Only admins can change them.' : 'Manage who can sign in and connect to machines.'), line,
     h('p', { class: 'secondary' }, 'Members can save their work. Testers, moderators and admins can connect. Moderators can view this page. Admins can manage access.'), line,
     csrf !== null && addPerson(csrf), peopleSection(people, search, csrf, filter), line, history(audit, search));
-  // Preserve the original HTML spelling. JSX already escapes quotes and angle brackets in all values.
-  return String(content).replace(/ (required|selected|disabled)=""/g, ' $1').replace(/\/>/g, '>');
+  return formHtml(content);
 }

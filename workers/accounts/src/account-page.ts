@@ -1,13 +1,12 @@
+import { formHtml } from './form-html.ts';
 import { Fragment, jsx, type JSXNode } from 'hono/jsx';
 import { createFormToken } from '../../../packages/auth-core/src/index.ts';
 import type { AccountResponse } from './account.ts';
 import type { Dashboard } from './account-store.ts';
 import type { AccountSession } from './store.ts';
 
-// Keep the original HTML spelling of void inputs and boolean attributes.
-// Hono escapes quotes and angle brackets in all dynamic text and attributes.
 function formPage(node: JSXNode): AccountResponse {
-  const body = String(node).replaceAll('/>', '>').replaceAll(' disabled=""', ' disabled');
+  const body = formHtml(node);
   return { status: 200, html: true, form: true, body };
 }
 

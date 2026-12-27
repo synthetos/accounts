@@ -1,7 +1,9 @@
+import { Fragment, jsx } from 'hono/jsx';
+import { formHtml } from '../src/form-html.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { readBody, single, returnPath, escapeHtml, key, seal, unseal, keyedHash, userId } from '../src/security.ts';
+import { readBody, single, returnPath, key, seal, unseal, keyedHash, userId } from '../src/security.ts';
 import { coarseClient } from '../src/account.ts';
 
 function streamed(chunks) {
@@ -21,6 +23,7 @@ test('form selectors and local return paths reject ambiguity, encoded delimiters
   const origin='https://accounts.test';
   for(const value of ['/','/account','/authorize/resume/abc123','/'+'a'.repeat(255)])assert.equal(returnPath(value,origin),value);
   for(const value of ['/'+'a'.repeat(256),'//evil.test','/\\evil','relative','/a?x=1','/a#b','/%2f','/A','/a\n','/a b'])assert.throws(()=>returnPath(value,origin));
+  const escapeHtml = text => formHtml(jsx(Fragment, null, text));
   assert.equal(escapeHtml('&<>"\''),'&amp;&lt;&gt;&quot;&#39;');
 });
 test('sealed state uses fresh nonces and authenticates every ciphertext, binding and key byte',async()=>{

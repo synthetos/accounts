@@ -1,3 +1,4 @@
+import { formHtml } from './form-html.ts';
 import { jsx } from 'hono/jsx';
 
 export function loginForm(heading: string, openSignup: boolean, csrf: string, returnTo: string): string {
@@ -9,8 +10,7 @@ export function loginForm(heading: string, openSignup: boolean, csrf: string, re
       jsx('input', { type: 'hidden', name: 'csrf', value: csrf }),
       jsx('input', { type: 'hidden', name: 'return_to', value: returnTo }),
       jsx('button', { type: 'submit' }, 'Sign in with GitHub')));
-  // Hono closes void elements with />. Keep the original HTML spelling of the two inputs.
-  return String(section).replaceAll('/>', '>');
+  return formHtml(section);
 }
 
 export function expiredLink(home: string | null): string {
