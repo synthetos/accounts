@@ -8,7 +8,7 @@ import { response } from './http.ts';
 import { signInRoutes } from './sign-in.ts';
 import { githubWebhook } from './github-webhook.ts';
 import { people } from './people.ts';
-import { page, accountStyles } from './page.ts';
+import { page, accountStyles, signInProblem } from './page.ts';
 import type { ProviderProfile } from '../../../packages/idp/src/index.ts';
 import { account } from './account.ts';
 import { oidc } from './oidc.ts';
@@ -88,7 +88,13 @@ export function createApp(deps: { provider?: IdentityProvider; now?: () => numbe
             ...(status === 429 ? { 'Retry-After': '60' } : {}),
           });
         }
-        if (error instanceof HttpError) return response(error.message, error.status);
+        if (error instanceof HttpError) {
+          if (request.method === 'GET' && request.headers.get('Accept')?.includes('text/html')) {
+            const html = signInProblem(new URL(request.url).pathname, error.status, error.message);
+            if (html) return response(html, error.status, {}, true);
+          }
+          return response(error.message, error.status);
+        }
         if (error instanceof AuthError) return response('request_refused', 403);
         if (error instanceof ProviderError) return response('sign_in_unavailable', 502);
         return response('service_unavailable', 503);

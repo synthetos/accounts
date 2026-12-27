@@ -106,15 +106,15 @@ async function accountPage(db: AccountStore, hash: string, now: number, session:
   const dashboard = await db.dashboard(hash, now);
   const fresh = dashboard.step_up_at !== null && dashboard.step_up_at > now - 600 && dashboard.step_up_at <= now;
   const form = accountForm(session.id, now, formKey);
-  const identities = await Promise.all(dashboard.identities.map(async (identity) => `<li>${escapeHtml(identity.provider)}: @${escapeHtml(identity.login)} (ID ${escapeHtml(identity.subject)})${await form('/account/identities/unlink', `unlink:${identity.id}`, `Unlink ${identity.login}`, { name: 'identity', value: identity.id }, !fresh || dashboard.identities.length < 2)}</li>`));
+  const identities = await Promise.all(dashboard.identities.map(async (identity) => `<li>${identity.provider === 'github' ? 'GitHub' : escapeHtml(identity.provider)}: @${escapeHtml(identity.login)} (ID ${escapeHtml(identity.subject)})${await form('/account/identities/unlink', `unlink:${identity.id}`, `Unlink ${identity.login}`, { name: 'identity', value: identity.id }, !fresh || dashboard.identities.length < 2)}</li>`));
   const sessions = await Promise.all(dashboard.sessions.map(async entry => {
     const app = entry.client === 'run' ? 'Run' : entry.client === 'accounts' ? 'Accounts' : entry.client;
     const current = entry.id === session.id ? ' <span class="current">This session</span>' : '';
     const device = entry.device || 'Unknown device';
     const label = entry.id === session.id ? 'Sign out of this session' : `Sign out of ${app} on ${device}. Last used ${labelTime(entry.seen)}`;
     const revoke = await form('/account/sessions/revoke', `revoke:${entry.id}`, 'Sign out', { name: 'session', value: entry.id }, false, label);
-    return `<tr><th scope="row">${escapeHtml(app)}${current}</th><td>${escapeHtml(device)}</td><td>${labelTime(entry.seen)}</td>
-      <td>${labelTime(entry.created)}</td><td>${escapeHtml(entry.country ?? 'Not recorded')}</td><td>${revoke}</td></tr>`;
+    return `<tr><th scope="row">${escapeHtml(app)}${current}</th><td data-label="Device">${escapeHtml(device)}</td><td data-label="Last used">${labelTime(entry.seen)}</td>
+      <td data-label="Signed in">${labelTime(entry.created)}</td><td data-label="Country">${escapeHtml(entry.country ?? 'Not recorded')}</td><td>${revoke}</td></tr>`;
   }));
   const admin = session.role === 'admin' || session.role === 'moderator' ? '<a href="/admin/people">People &amp; access</a>' : '';
   return { status: 200, html: true, form: true, body: `<div class="dashboard">
@@ -123,21 +123,22 @@ async function accountPage(db: AccountStore, hash: string, now: number, session:
       <div class="session-head"><div><h2 id="sessions-title">Active sessions</h2>
       <p>Each row is a separate sign-in. Sign out of any session you don’t recognize.</p></div>
       <a class="all-sessions" href="/account/sessions/confirm">Sign out everywhere</a></div>
+      <a class="skip-sessions" href="#settings">Skip to account settings</a>
       <div class="table-scroll" role="region" aria-label="Active sessions" tabindex="0"><table><thead><tr><th scope="col">App</th><th scope="col">Device</th><th scope="col">Last used</th><th scope="col">Signed in</th><th scope="col">Country</th><th scope="col">Action</th></tr></thead><tbody>${sessions.join('')}</tbody></table></div>
       ${sessions.length === 100 ? '<p>Showing this session and up to 99 others by last use.</p>' : ''}
       <p class="secondary">Signing out does not stop a running machine. Pause, Stop and recovery controls remain available.</p>
     </section>
-    <div class="settings">
-      <details><summary>Linked identities</summary><ul>${identities.join('')}</ul>
+    <div class="settings" id="settings" tabindex="-1">
+      <details><summary>Linked accounts</summary><ul>${identities.join('')}</ul>
         <p>${fresh ? 'Identity verified. You can manage links for ten minutes after verification.' : 'Verify with GitHub to change your linked accounts.'}</p>
         <div class="actions">${await form('/account/step-up', 'step_up', 'Verify with GitHub')}
         ${await form('/account/identities/link', 'link', 'Link another GitHub account', undefined, !fresh)}</div>
-        <p>You must keep one linked identity. Linking never merges accounts.</p>
+        <p>Keep at least one account linked. Linking does not merge accounts.</p>
       </details>
       <details><summary>Your data</summary>
-        <p>Data export and account deletion are not available yet. Both will require a new identity check.</p>
+        <p>Data export and account deletion are not available yet.</p>
         <div class="actions">${await form('/account/export', 'export', 'Request data export', undefined, true)}${await form('/account/delete', 'delete', 'Delete account', undefined, true)}</div>
-        <p>We keep security audit records for one year, even after account deletion. Posts on GitHub stay there.</p>
+        <p>We keep security audit records for at least one year. Posts on GitHub stay there.</p>
       </details>
     </div></div>` };
 }
@@ -153,7 +154,7 @@ async function confirmSignOut(sessionId: string, now: number, formKey: CryptoKey
   const form = accountForm(sessionId, now, formKey);
   return { status: 200, html: true, form: true, body: `<section class="confirm-signout">
     <h2>Sign out everywhere?</h2>
-    <p>This signs you out of Run and Synthetos Accounts on every device, including this browser. It also ends any other Synthetos sessions.</p>
+    <p>You’ll sign out of Run and Synthetos Accounts on every device. Your other Synthetos sessions will end too.</p>
     <p>Signing out does not stop a running machine.</p>
     <div class="actions"><a href="/account">Cancel</a>${await form('/account/sessions/revoke-all', 'revoke_all', 'Sign out everywhere')}</div>
   </section>` };

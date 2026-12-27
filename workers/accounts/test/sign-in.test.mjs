@@ -312,3 +312,37 @@ test('the sign-in page says accounts are invite-only unless sign-up is open', as
     assert.doesNotMatch(await (await f.call('/login')).text(), /invite-only/);
   } finally { f.close(); }
 });
+
+test('an uninvited browser gets an actionable 403 without a session', async () => {
+  const f = fixture();
+  try {
+    f.env.GITHUB_ALLOWED_IDS = '[]';
+    const flow = await f.start();
+    const r = await f.call('/auth/github/callback?code=fixture-code&state=' + flow.state,
+      { headers: { Cookie: flow.cookie, Accept: 'text/html,application/xhtml+xml' } });
+    assert.equal(r.status, 403);
+    assert.equal(cookie(r, '__Host-acct_sid'), undefined);
+    assert.match(r.headers.get('Content-Type'), /^text\/html/);
+    const html = await r.text();
+    assert.match(html, /This GitHub account has not been invited/);
+    assert.match(html, /href="\/login">Try another GitHub account/);
+    assert.ok(!html.includes(flow.state));
+  } finally { f.close(); }
+});
+
+test('an expired browser continuation has a recovery page without redirecting or reflecting its path', async () => {
+  const f = await setup();
+  try {
+    const { params } = await f.params();
+    const auth = await f.call('/authorize?' + params);
+    const path = new URL(auth.headers.get('Location'), origin).searchParams.get('return_to');
+    f.now += 601;
+    const r = await f.call(path, { headers: { Accept: 'text/html', Cookie: f.accountCookie + '; ' + cookie(auth, '__Host-acct_authorize') } });
+    assert.equal(r.status, 400);
+    assert.equal(r.headers.get('Location'), null);
+    const html = await r.text();
+    assert.match(html, /Start again from the app/);
+    assert.match(html, /href="\/account"/);
+    assert.ok(!html.includes(path));
+  } finally { f.close(); }
+});
