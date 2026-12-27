@@ -18,8 +18,8 @@ export class AccountStore {
     const row = await this.q(`SELECT s.id,u.display_name AS name,s.step_up_at,
       (SELECT json_group_array(json_object('id',id,'provider',provider,'subject',provider_subject,'login',login)) FROM identities WHERE user_id=u.id) identities,
       (SELECT json_group_array(json_object('id',id,'client',client,'created',created_at,'seen',last_seen_at,'device',ua_summary,'country',country))
-        FROM (SELECT * FROM sessions WHERE user_id=u.id AND revoked_at IS NULL AND idle_expires_at>? AND abs_expires_at>? ORDER BY created_at DESC,id LIMIT 100)) sessions
-      FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND ${ACTIVE}`, now, now, hash, now, now)
+        FROM (SELECT * FROM sessions WHERE user_id=u.id AND revoked_at IS NULL AND idle_expires_at>? AND abs_expires_at>? ORDER BY (token_hash=?) DESC,last_seen_at DESC,id LIMIT 100)) sessions
+      FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND ${ACTIVE}`, now, now, hash, hash, now, now)
       .first<{ id: string; name: string; step_up_at: number | null; identities: string; sessions: string }>();
     check(row !== null, 401, 'invalid_session');
     return { ...row, identities: JSON.parse(row.identities) as LinkedIdentity[], sessions: JSON.parse(row.sessions) as ListedSession[] };

@@ -1,9 +1,11 @@
 # Account management (A1-05)
 
 `GET /account` (also `/`) renders the profile, linked identities and up to 100
-newest active sessions across all products. It contains no script. Display values
+active sessions across all products. The current session appears first, followed
+by the other sessions in order of most recent use. It contains no script. Display values
 are HTML-escaped. Session rows show product, creation/last-use time, coarse
-browser/OS and country; raw user agents and IP addresses are not retained.
+browser/OS and country. Run sessions inherit the browser label from the Accounts
+session used to sign in. Raw user agents and IP addresses are not retained.
 
 Every account form uses a synchronizer token bound to the accounts session ID,
 action (including its target ID) and expiry. POST requires a valid accounts
@@ -15,9 +17,10 @@ a valid CSRF token is not a substitute for authorization.
 ## Session controls
 
 - `/account/sessions/revoke` signs out one owned session, including another product.
-- `/account/sessions/revoke-all` signs out every session owned by this account.
+- `GET /account/sessions/confirm` explains which apps will sign out. Cancel returns to the dashboard.
+- `POST /account/sessions/revoke-all` signs out every session owned by this account.
 
-Both actions are audited. Only the accounts cookie is cleared when the current
+Both revocations are audited. Only the accounts cookie is cleared when the current
 session is revoked; no Clear-Site-Data header is emitted. Session validation in
 products must use primary-backed checks. These operations do not send commands
 to a machine or cancel an accepted operation; the never-gated stop/recovery paths
