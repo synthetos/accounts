@@ -1,3 +1,4 @@
+import { responseHeaders } from './middleware/headers.ts';
 import { Hono, type Context } from 'hono';
 import type { AccountResponse } from './account.ts';
 import { GitHubProvider, ProviderError, type IdentityProvider } from '../../../packages/idp/src/index.ts';
@@ -98,6 +99,7 @@ async function management(c: Accounts) {
 export function createApp(deps: Dependencies = {}) {
   // Use the original encoded path. Decoding aliases here would widen the public route.
   const app = new Hono<Bindings>({ getPath: request => new URL(request.url).pathname });
+  app.use(responseHeaders);
   app.onError((error, c) => failure(c.req.raw, error));
   app.notFound(c => missingPage(c.req.raw));
   app.get('/assets/accounts.css', async (c, next) => {
