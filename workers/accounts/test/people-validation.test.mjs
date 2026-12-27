@@ -96,7 +96,7 @@ for (const target of ['012345', '+12345', ' 12345', '12345 ', '12345!', '9007199
 
 test('a successful addition redirects to the people page', async () => {
   const f = await adminFixture(); try {
-    assert.equal((await f.add()).headers.get('Location'), '/admin/people');
+    assert.match((await f.add()).headers.get('Location'), /^\/admin\/people\?saved=rol_[\w-]{43}#search$/);
   } finally { f.close(); }
 });
 

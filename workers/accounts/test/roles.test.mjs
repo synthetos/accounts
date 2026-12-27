@@ -82,9 +82,9 @@ test('two admins cannot demote each other or themselves past the last admin', as
   const f = await adminFixture(); try {
     await f.add('admin'); const token = randomToken();
     await new Store(f.env.IDENTITY, f.env.GITHUB_ALLOWED_IDS).signIn('github', profile, sha(token), f.now, f.now);
-    await f.roles.change(f.hash, '12345', 'member', 'Handing over', f.now, await f.revision('12345'));
-    await assert.rejects(f.roles.change(sha(token), '45678', null, 'Leaving', f.now, await f.revision('45678')), /last administrator/);
-    await assert.rejects(f.roles.change(f.hash, '45678', 'member', 'Stale admin session', f.now, await f.revision('45678')), /No change made/);
+    await f.roles.change(f.hash, { target: '12345', role: 'member', reason: 'Handing over', now: f.now, source: await f.revision('12345') });
+    await assert.rejects(f.roles.change(sha(token), { target: '45678', role: null, reason: 'Leaving', now: f.now, source: await f.revision('45678') }), /last administrator/);
+    await assert.rejects(f.roles.change(f.hash, { target: '45678', role: 'member', reason: 'Stale admin session', now: f.now, source: await f.revision('45678') }), /No change made/);
     assert.equal(f.db.prepare("SELECT count(*) n FROM roles WHERE role='admin'").get().n, 1);
   } finally { f.close(); }
 });

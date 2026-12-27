@@ -1,7 +1,7 @@
 import { formHtml } from './form-html.ts';
 import { Fragment, jsx as h, type JSXNode } from 'hono/jsx';
 import { ROLES } from './roles.ts';
-import { PEOPLE_PAGE_SIZE, type PeopleFilter, type Person, type RoleAudit } from './role-store.ts';
+import { PEOPLE_PAGE_SIZE, type PeopleFilter, type Person, type RoleAudit, type SavedChange } from './role-store.ts';
 
 const line = '\n    ';
 
@@ -94,30 +94,33 @@ function table(caption: string, columns: string[], rows: JSXNode[], empty: strin
     h('tbody', null, rows.length ? rows : h('tr', null, h('td', { colspan: columns.length }, empty)))));
 }
 
-function peopleSection(people: Person[], search: string, csrf: string | null, filter: PeopleFilter) {
+function peopleSection(people: Person[], search: string, csrf: string | null, { filter, saved }: { filter: PeopleFilter; saved: SavedChange | null }) {
   const columns = ['Person', 'GitHub ID', 'Current role'];
   if (csrf !== null) columns.push('Change access');
   const query = peopleQuery(search, filter);
   const rows = people.slice(0, PEOPLE_PAGE_SIZE).map(person => personRow(person, csrf, query));
-  return h('section', null, h('h3', { id: 'search', tabindex: '-1' }, 'People'), searchForm(search, filter), line,
+  return h('section', null, h('h3', { id: 'search', tabindex: '-1' }, 'People'),
+    saved && h('p', { role: 'status' }, `Saved. @${saved.login} ${saved.role === null ? 'no longer has access' : 'is now ' + saved.role}. `, h('a', { href: '#audit' }, 'View role history')),
+    searchForm(search, filter), line,
     table(`Up to ${PEOPLE_PAGE_SIZE} people per page. The last admin must keep access.`, columns, rows, 'No people found.'), line,
     pagination(search, filter, people.length > PEOPLE_PAGE_SIZE));
 }
 
-function history(audit: RoleAudit[], search: string) {
+function history(audit: RoleAudit[], search: string, role: PeopleFilter['role']) {
   return h('section', null, h('h3', { id: 'audit', tabindex: '-1' }, 'Role history'),
+    role !== '' && h('p', { class: 'secondary' }, 'Role history ignores the role filter.'),
     table(`Latest 100${search ? ' matching' : ''} changes (UTC).`,
       ['When', 'Person', 'Change', 'Changed by', 'Reason'], audit.map(auditRow), 'No changes recorded.'));
 }
 
 export function peoplePage(people: Person[], audit: RoleAudit[], search: string,
-  { csrf, filter = { role: '', page: 1 } }: { csrf: string | null, filter?: PeopleFilter }): string {
+  { csrf, filter = { role: '', page: 1 }, saved = null }: { csrf: string | null, filter?: PeopleFilter, saved?: SavedChange | null }): string {
   const content = h(Fragment, null,
     h('nav', { class: 'people-nav' }, h('a', { href: '/account' }, '← Your account'),
       h('a', { href: '#search' }, 'Search people'), h('a', { href: '#audit' }, 'Role history')),
     h('h2', null, 'People & access'), line,
     h('p', null, csrf === null ? 'You can view roles. Only admins can change them.' : 'Manage who can sign in and connect to machines.'), line,
     h('p', { class: 'secondary' }, 'Members can save their work. Testers, moderators and admins can connect. Moderators can view this page. Admins can manage access.'), line,
-    csrf !== null && addPerson(csrf), peopleSection(people, search, csrf, filter), line, history(audit, search));
+    csrf !== null && addPerson(csrf), peopleSection(people, search, csrf, { filter, saved }), line, history(audit, search, filter.role));
   return formHtml(content);
 }

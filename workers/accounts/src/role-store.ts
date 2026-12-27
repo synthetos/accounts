@@ -8,12 +8,21 @@ import type { Role } from './roles.ts';
 export const PEOPLE_PAGE_SIZE = 25;
 export interface PeopleFilter { role: Role | 'none' | ''; page: number }
 export interface Person { id: string; login: string; githubId: string; name: string; revision: string; role: Role | null }
+export interface SavedChange { login: string; role: Role | null }
 export interface RoleAudit { actor: string | null; login: string; githubId: string; oldRole: Role | null; newRole: Role | null; reason: string; at: number }
 // The indexed audit history is append-only, including removal and regrant in the same second.
 const REVISION = '(SELECT CAST(count(*) AS TEXT) FROM role_audit WHERE user_id=u.id)';
 const ADMIN = `EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id JOIN roles r ON r.user_id=u.id
   WHERE s.token_hash=? AND s.client='accounts' AND s.revoked_at IS NULL AND s.idle_expires_at>?
   AND s.abs_expires_at>? AND u.status='active' AND r.role='admin')`;
+
+interface RoleChange {
+  target: string;
+  role: Role | null;
+  reason: string;
+  now: number;
+  source: ProviderProfile | string;
+}
 
 export class RoleStore extends PrimaryStore {
   async people(search: string, { role, page }: PeopleFilter = { role: '', page: 1 }): Promise<Person[]> {
@@ -39,7 +48,13 @@ export class RoleStore extends PrimaryStore {
     search, search, search).first<{ items: string }>();
     return JSON.parse(row?.items ?? '[]') as RoleAudit[];
   }
-  async change(hash: string, target: string, role: Role | null, reason: string, now: number, source: ProviderProfile | string): Promise<void> {
+  async confirmsChange(id: string, actor: string, now: number): Promise<SavedChange | null> {
+    return this.q(`SELECT COALESCE(i.login,a.github_id) AS login, a.new_role AS role
+      FROM role_audit a LEFT JOIN identities i ON i.provider='github' AND i.provider_subject=a.github_id
+      WHERE a.id=? AND a.actor_id=? AND a.at BETWEEN ? AND ?`, id, actor, now - 60, now).first<SavedChange>();
+  }
+
+  async change(hash: string, { target, role, reason, now, source }: RoleChange): Promise<string> {
     const profile = typeof source === 'string' ? null : source;
     const revision = typeof source === 'string' ? source : null;
     const audit = `rol_${randomToken()}`;
@@ -63,7 +78,7 @@ export class RoleStore extends PrimaryStore {
       if (error instanceof Error && error.message.includes('last_admin')) throw new HttpError(409, 'The last administrator cannot be removed or demoted.');
       throw error;
     }
-    if (results[profile ? 2 : 0]?.meta.changes === 1) return;
+    if (results[profile ? 2 : 0]?.meta.changes === 1) return audit;
     // Only classify a rejected write here. The audit INSERT enforces both guards atomically.
     const current = await this.q(`SELECT r.role,${REVISION} AS revision FROM users u JOIN identities i ON i.user_id=u.id
       LEFT JOIN roles r ON r.user_id=u.id WHERE i.provider='github' AND i.provider_subject=?`, target)

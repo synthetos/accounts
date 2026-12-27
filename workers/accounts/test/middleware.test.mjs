@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { adminFixture } from './roles-fixture.mjs';
 import { setup } from './oidc-fixture.mjs';
 import { fixture, origin } from './fixture.mjs';
+import { AccountStore } from '../src/account-store.ts';
+import { signInRoutes } from '../src/sign-in.ts';
 import { Store } from '../src/store.ts';
 
 const actions = ['step-up', 'identities/link', 'identities/unlink', 'sessions/revoke',
@@ -63,6 +65,64 @@ test('protocol clients authenticate before the 8192-byte read limit', async t =>
     assert.equal((await f.call(path, init)).status, 413);
   }
 });
+
+for (const [reason, body, status] of [
+  ['oversized body', 'token='.padEnd(8193, 'x'), 413],
+  ['duplicate token', 'token=a&token=b', 400],
+  ['unknown field', 'token=a&extra=b', 400],
+]) {
+  test(`authenticated introspection charges the client before rejection for ${reason}`, async t => {
+    const f = await setup();
+    t.after(f.close);
+    const client = 'forum-synthetos';
+    const headers = { 'Content-Type': 'application/x-www-form-urlencoded',
+      Authorization: 'Basic ' + btoa(client + ':forum-secret') };
+    const postBody = () => f.call('/introspect', { method: 'POST', headers, body });
+    f.db.prepare('INSERT INTO introspection_rate_limits(client,window_start,attempts) VALUES (?,?,599)').run(client, f.now);
+    const attempts = () => f.db.prepare('SELECT attempts FROM introspection_rate_limits WHERE client=?').get(client).attempts;
+    const refused = await postBody();
+    assert.equal(refused.status, status);
+    assert.deepEqual(await refused.json(), { error: 'invalid_request' });
+    assert.equal(attempts(), 600);
+    const limited = await postBody();
+    assert.equal(limited.status, 429);
+    assert.deepEqual(await limited.json(), { error: 'rate_limited' });
+    assert.equal(attempts(), 601);
+  });
+}
+
+for (const length of [42, 44]) {
+  test(`callback refuses a ${length}-character state before reading or consuming a flow`, async t => {
+    const f = fixture();
+    t.after(f.close);
+    const flow = await f.start();
+    const state = 'a'.repeat(length);
+    const peek = t.mock.method(AccountStore.prototype, 'peek');
+    const consume = t.mock.method(Store.prototype, 'consume');
+    const stored = () => f.db.prepare('SELECT * FROM auth_requests').all();
+    const before = stored();
+    assert.equal(before.length, 1);
+
+    const response = await f.callback(flow, { state });
+    assert.equal(response.status, 400);
+    assert.equal(await response.text(), 'request_refused');
+    assert.equal(peek.mock.callCount(), 0);
+
+    // The management callback normally rejects these requests before sign-in sees them.
+    const callback = origin + '/auth/github/callback';
+    const request = new Request(callback + '?state=' + state + '&code=fixture-code',
+      { headers: { Cookie: flow.cookie } });
+    const store = new Store(f.env.IDENTITY, f.env.GITHUB_ALLOWED_IDS);
+    await assert.rejects(signInRoutes(request, store, { now: f.now }, { origin, callback }), error => {
+      assert.equal(consume.mock.callCount(), 0, 'malformed state must be rejected before store.consume');
+      assert.equal(error.status, 400);
+      assert.equal(error.message, 'request_refused');
+      return true;
+    });
+    assert.deepEqual(stored(), before);
+    assert.equal(f.exchangeCalls, 0);
+  });
+}
 
 test('cross-origin submissions fail before using a form rate bucket', async t => {
   const f = await adminFixture();

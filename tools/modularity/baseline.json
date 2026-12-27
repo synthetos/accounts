@@ -1,0 +1,23 @@
+{
+  "packages/auth-core/src/jwt.ts complexity /verifyIdToken#1": 21,
+  "packages/auth-core/src/requests.ts max-params /assertFormMutation#1": 7,
+  "packages/idp/src/index.ts complexity /GitHubProvider/profile#1": 18,
+  "tools/backups/api.mjs complexity /databaseId#1": 22,
+  "tools/backups/backup.mjs max-params /restoreCheck#1": 5,
+  "tools/backups/provision-worker.mjs max-params /provisionWorker#1": 5,
+  "tools/backups/worker-config.mjs complexity /workerConfig#1": 16,
+  "tools/deploy-preflight.mjs complexity /preflightFindings#1": 36,
+  "tools/mutation/run.mjs complexity /runMutation#1": 25,
+  "tools/provision-identity.mjs complexity /provisionDatabase#1": 22,
+  "tools/worker-secrets.mjs complexity /setMissingSecrets#1": 16,
+  "workers/accounts/src/account-store.ts max-params /AccountStore/finishLink#1": 5,
+  "workers/accounts/src/account-store.ts max-params /AccountStore/finishStepUp#1": 5,
+  "workers/accounts/src/account-store.ts max-params /AccountStore/start#1": 6,
+  "workers/accounts/src/admission.ts max-params /admission#1": 6,
+  "workers/accounts/src/oidc.ts max-params /exchange#1": 6,
+  "workers/accounts/src/oidc.ts max-params /exchangeRun#1": 5,
+  "workers/accounts/src/store.ts max-params /Store/signIn#1": 6,
+  "workers/accounts/test/account.test.mjs max-lines file": 464,
+  "workers/backup/src/scheduled.ts max-params /backupScheduled#1": 7,
+  "workers/backup/src/sql.ts complexity /splitSql#1": 26
+}

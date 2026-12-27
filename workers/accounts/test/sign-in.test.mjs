@@ -305,7 +305,7 @@ test('the sign-in page says accounts are invite-only unless sign-up is open', as
   try {
     const response = await f.call('/login');
     const html = await response.text();
-    assert.match(html, /Use your GitHub account\./);
+    assert.match(html, /Use the GitHub account we invited\./);
     assert.match(html, /Accounts are invite-only for now\./);
     assert.doesNotMatch(html, /Synthetos GitHub account/);
     f.env.OPEN_SIGNUP = 'true';
@@ -345,4 +345,15 @@ test('an expired browser continuation has a recovery page without redirecting or
     assert.match(html, /href="\/account"/);
     assert.ok(!html.includes(path));
   } finally { f.close(); }
+});
+
+test('only invite-only sign-in asks for the invited GitHub account', async t => {
+  const f = fixture();
+  t.after(f.close);
+  const closed = await (await f.call('/login')).text();
+  assert.match(closed, /Use the GitHub account we invited\..*Sign in with GitHub/s);
+  f.env.OPEN_SIGNUP = 'true';
+  const open = await (await f.call('/login')).text();
+  assert.match(open, /Use your GitHub account\./);
+  assert.doesNotMatch(open, /invited/);
 });

@@ -21,6 +21,13 @@ export function secureHeaders(headers: Headers, login = false, form = false) {
 // Run outside configuration and routing. Preserve the two form-specific policies.
 export const responseHeaders: MiddlewareHandler = async (c, next) => {
   await next();
+  const res = c.res;
+  if (res.headers.has('Content-Security-Policy') && res.headers.has('Referrer-Policy') &&
+      Object.entries(common).every(([name, value]) => res.headers.get(name) === value)) return;
+
+  // Response.redirect() has immutable headers. Hono's header setter makes a
+  // writable response for a finalized route, so read c.res again afterwards.
+  c.header('Cache-Control', common['Cache-Control']);
   const headers = c.res.headers;
   for (const [name, value] of Object.entries(common)) {
     if (headers.get(name) !== value) headers.set(name, value);
