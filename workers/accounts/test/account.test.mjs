@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { setup as oidc } from './oidc-fixture.mjs';
 import { fixture, origin, cookie, sha } from './fixture.mjs';
 import { Store } from '../src/store.ts';
 import { AccountStore } from '../src/account-store.ts';
@@ -15,7 +16,10 @@ async function setup() {
   f.session=f.db.prepare("SELECT * FROM sessions WHERE client='accounts'").get();
   f.dashboard=async()=>{const r=await f.call('/account',{headers:{Cookie:f.sid}});assert.equal(r.status,200);const html=await r.text();return {response:r,html,forms:forms(html)};};
   f.post=(form,body={},headers={})=>f.call(form.path,{method:'POST',headers:{Cookie:f.sid,Origin:origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/x-www-form-urlencoded',...headers},body:new URLSearchParams({...form.fields,...body})});
-  f.formFor=async(path)=>{const form=(await f.dashboard()).forms.find(x=>x.path===path);assert.ok(form);return form;};
+  f.formFor=async(path)=>{const available = path === '/account/sessions/revoke-all'
+    ? forms(await (await f.call('/account/sessions/confirm', {headers:{Cookie:f.sid}})).text())
+    : (await f.dashboard()).forms;
+    const form=available.find(x=>x.path===path);assert.ok(form);return form;};
   f.manage=async(purpose='step-up')=>{
     const path=purpose==='step-up'?'/account/step-up':'/account/identities/link';
     const response=await f.post(await f.formFor(path));
@@ -39,8 +43,8 @@ test('account page escapes profile/identity/device metadata, lists all clients, 
     assert.match(html,/&lt;img/);assert.match(html,/&lt;script/);assert.match(html,/&lt;svg/);assert.match(html,/&lt;iframe/);
     assert.equal(/<(script|img|iframe|svg)\b/.test(html),false);
     assert.equal(response.headers.get('Referrer-Policy'),'same-origin');assert.match(response.headers.get('Content-Security-Policy'),/form-action 'self'$/);
-    assert.equal(response.headers.get('Cache-Control'),'no-store');assert.ok(all.every(x=>x.fields.csrf));assert.equal(all.length,7);
-    assert.match(html,/this session/);assert.match(html,/Last active/);assert.match(html,/not available yet/);
+    assert.equal(response.headers.get('Cache-Control'),'no-store');assert.ok(all.every(x=>x.fields.csrf));assert.equal(all.length,6);
+    assert.match(html,/This session/);assert.match(html,/Last used/);assert.match(html,/not available yet/);
   } finally {f.close();}
 });
 
@@ -252,16 +256,16 @@ test('dashboard buttons reflect exact step-up lifetime and last-identity rules, 
     for(const at of [null,f.now-600,f.now-599,f.now,f.now+1]){
       f.db.prepare('UPDATE sessions SET step_up_at=? WHERE id=?').run(at,f.session.id);
       const {response,html}=await f.dashboard();assert.equal(response.headers.get('Content-Type'),'text/html; charset=utf-8');
-      const fresh=at!==null&&at<=f.now&&at>f.now-600;const b=buttons(html);assert.equal(b.length,8);
+      const fresh=at!==null&&at<=f.now&&at>f.now-600;const b=buttons(html);assert.equal(b.length,7);
       assert.equal(b.find(x=>x.path==='/account/step-up').disabled,false);assert.equal(b.find(x=>x.path==='/account/step-up').label,'Verify with GitHub');
       assert.equal(b.find(x=>x.path==='/account/identities/link').disabled,!fresh);assert.equal(b.find(x=>x.path==='/account/identities/link').label,'Link another GitHub account');
       assert.equal(b.find(x=>x.path==='/account/identities/unlink').disabled,true);assert.equal(b.find(x=>x.path==='/account/identities/unlink').label,'Unlink fixture-user');
       for(const [path,label] of [['/account/export','Request data export'],['/account/delete','Delete account']])assert.deepEqual(b.find(x=>x.path===path),{path,label,disabled:true});
-      assert.equal(b.find(x=>x.path==='/account/sessions/revoke-all').label,'Sign out everywhere');assert.equal(b.find(x=>x.path==='/account/sessions/revoke-all').disabled,false);
-      for(const x of b.filter(x=>x.path==='/account/sessions/revoke'))assert.deepEqual(x,{path:'/account/sessions/revoke',disabled:false,label:'Sign out this session'});
-      assert.match(html,fresh?/Identity verified recently\. Sensitive account actions are available for ten minutes after verification\./:/Verify with a linked GitHub account before linking or unlinking an identity\./);
+      assert.equal(b.some(x=>x.path==='/account/sessions/revoke-all'),false);
+      for(const x of b.filter(x=>x.path==='/account/sessions/revoke'))assert.deepEqual(x,{path:'/account/sessions/revoke',disabled:false,label:'Sign out'});
+      assert.match(html,fresh?/Identity verified\. You can manage links for ten minutes after verification\./:/Verify with GitHub to change your linked accounts\./);
       assert.match(html,/2033-05-18 03:33:20 UTC/);assert.match(html,/Unknown device/);assert.match(html,/Not recorded/);
-      assert.equal((html.match(/\(this session\)/g)||[]).length,1);assert.match(html,/<th scope="row">accounts<\/th>/);
+      assert.equal((html.match(/This session/g)||[]).length,1);assert.match(html,/<th scope="row">Accounts<\/th>/);
     }
     f.db.prepare("INSERT INTO identities(id,user_id,provider,provider_subject,login,linked_at) VALUES ('idn_two',?,'github','67890','second',?)").run(f.session.user_id,f.now);
     for(const [at,disabled] of [[f.now,false],[f.now-600,true]]){
@@ -335,6 +339,59 @@ test('active sessions scroll inside a labelled region on narrow screens', async 
   try {
     const { html } = await f.dashboard();
     assert.match(html, /<div class="table-scroll" role="region" aria-label="Active sessions" tabindex="0"><table>/);
-    assert.match(html, /<\/table><\/div>\s*<form method="post" action="\/account\/sessions\/revoke-all"/);
+    assert.match(html, /<th scope="col">App<\/th><th scope="col">Device<\/th><th scope="col">Last used/);
+  } finally { f.close(); }
+});
+
+test('Run and Accounts show the browser label and last use, with only the current session marked', async () => {
+  const f = await oidc();
+  try {
+    f.db.prepare('UPDATE sessions SET ua_summary=?').run('Chrome on macOS');
+    await f.exchange(await f.authorize());
+    f.now += 120;
+    f.db.prepare("UPDATE sessions SET last_seen_at=? WHERE client='run'").run(f.now);
+    const html = await (await f.call('/account', { headers: { Cookie: f.accountCookie } })).text();
+    const rows = html.match(/<tr><th scope="row">.*?<\/tr>/gs);
+    assert.equal(rows.length, 2);
+    assert.match(rows[0], /Accounts.*This session.*Chrome on macOS/s);
+    assert.match(rows[1], /Run<\/th><td>Chrome on macOS<\/td><td>.*?2033-05-18 03:35:20 UTC/s);
+    assert.doesNotMatch(rows[1], /This session/);
+    assert.doesNotMatch(html, /device_fixture/);
+  } finally { f.close(); }
+});
+
+test('sign out everywhere requires a separate confirmation with a way back', async () => {
+  const f = await setup();
+  try {
+    const path = '/account/sessions/confirm';
+    const { html } = await f.dashboard();
+    assert.match(html, /href="\/account\/sessions\/confirm">Sign out everywhere<\/a>/);
+    assert.doesNotMatch(html, /revoke-all/);
+    assert.equal((await f.call(path)).status, 303);
+    const response = await f.call(path, { headers: { Cookie: f.sid } });
+    assert.equal(response.status, 200);
+    const prompt = await response.text();
+    assert.match(prompt, /Sign out everywhere\?/);
+    assert.match(prompt, /Run and Synthetos Accounts on every device/);
+    assert.match(prompt, /href="\/account">Cancel<\/a>/);
+    assert.equal(f.db.prepare('SELECT revoked_at FROM sessions').get().revoked_at, null);
+    const [form] = forms(prompt);
+    assert.equal(form.path, '/account/sessions/revoke-all');
+    assert.equal((await f.post(form)).status, 303);
+    assert.equal(f.db.prepare('SELECT revoked_at FROM sessions').get().revoked_at, f.now);
+  } finally { f.close(); }
+});
+
+test('the current session stays first when more than 100 sessions are active', async () => {
+  const f = await setup();
+  try {
+    const add = f.db.prepare(`INSERT INTO sessions(token_hash,id,user_id,client,created_at,last_seen_at,idle_expires_at,abs_expires_at,auth_at)
+      VALUES (?,?,?,'accounts',?,?,?,?,?)`);
+    for (let i=1; i<=101; i++) add.run(sha(String(i)), 'extra'+i, f.session.user_id, f.now+i, f.now+i, f.now+500, f.now+1000, f.now+i);
+    f.now += 110;
+    const sessions = (await f.dashboard()).forms.filter(form => form.fields.session);
+    assert.equal(sessions.length, 100);
+    assert.equal(sessions[0].fields.session, f.session.id);
+    assert.equal(sessions[1].fields.session, 'extra101');
   } finally { f.close(); }
 });

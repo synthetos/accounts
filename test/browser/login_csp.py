@@ -74,6 +74,9 @@ def exercise(browser, control):
     try:
         page.goto(origin + ('/account' if account_case else '/login'))
         page.wait_for_load_state('networkidle')
+        if account_case:
+            # Identity actions sit in the collapsed "Linked identities" section of the account page.
+            page.locator('summary', has_text='Linked identities').click()
         button = page.get_by_role('button', name='Verify with GitHub' if account_case else 'Sign in with GitHub')
         assert button.count() == 1
         button.click()
