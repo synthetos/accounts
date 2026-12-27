@@ -37,6 +37,17 @@ test('the shipped root module serves the public routes and fails closed', async 
     const discovery = await get('/.well-known/openid-configuration');
     assert.equal(discovery.status, 200);
     assert.equal((await discovery.json()).issuer, origin);
+    for (const [weight, face] of [[400, 'Regular'], [600, 'SemiBold'], [700, 'Bold']]) {
+      const font = await get('/assets/plex-1.3.6-' + weight + '.woff2');
+      assert.equal(font.status, 200);
+      assert.equal(font.headers.get('Content-Type'), 'font/woff2');
+      assert.equal(font.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
+      assert.equal(font.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
+      assert.deepEqual(Buffer.from(await font.arrayBuffer()), readFileSync('workers/accounts/fonts/IBMPlexSans-' + face + '-Latin1.woff2'));
+    }
+    const unknown = await get('/assets/plex-1.3.6-500.woff2');
+    assert.equal(unknown.status, 404);
+    assert.equal(unknown.headers.get('Cache-Control'), 'no-store');
     const css = await get('/assets/accounts.css');
     assert.equal(css.status, 200);
     assert.match(css.headers.get('Content-Type'), /^text\/css/);

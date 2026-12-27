@@ -25,7 +25,7 @@ test('every response carries the browser isolation policy, including disabled an
     assert.match(html, /<\/head><body><main><header><h1>Synthetos <span>Accounts<\/span><\/h1><\/header>/);
     assert.match(html, /<\/main><\/body><\/html>$/);
     assert.doesNotMatch(html, /<(?:script|style)\b/i);
-    assert.equal(login.headers.get('Content-Security-Policy'), "default-src 'none'; script-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'self'; form-action 'self' https://github.com");
+    assert.equal(login.headers.get('Content-Security-Policy'), "default-src 'none'; script-src 'none'; base-uri 'none'; frame-ancestors 'none'; font-src 'self'; style-src 'self'; form-action 'self' https://github.com");
     const stylesheet=await f.call('/assets/accounts.css');
     assert.equal(stylesheet.status,200);assert.equal(stylesheet.headers.get('Content-Type'),'text/css; charset=utf-8');
   }finally{f.close();}

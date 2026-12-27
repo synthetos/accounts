@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture, origin, cookie, sha } from './fixture.mjs';
@@ -70,7 +71,15 @@ test('introspection never reveals foreign or malformed tokens, authenticates bef
 test('main module exposes only the run entrypoint and forwards all RPC methods through client-scoped validation',async()=>{
   const {registerHooks}=await import('node:module');
   const stub='data:text/javascript,'+encodeURIComponent('export class WorkerEntrypoint { constructor(_context,env){this.env=env;} }');
-  const hook=registerHooks({resolve(specifier,context,next){return specifier==='cloudflare:workers'?{url:stub,shortCircuit:true}:next(specifier,context);}});
+  const hook=registerHooks({
+    resolve(specifier,context,next){return specifier==='cloudflare:workers'?{url:stub,shortCircuit:true}:next(specifier,context);},
+    // Match the build's binary loader when importing the unbundled entry in Node.
+    load(url,context,next){
+      if (!url.endsWith('.woff2')) return next(url,context);
+      const bytes=readFileSync(new URL(url));
+      return { format:'module', shortCircuit:true, source:'export default new Uint8Array(['+bytes.join(',')+']);' };
+    },
+  });
   let main;try{main=await import('../src/index.ts');}finally{hook.deregister();}
   assert.deepEqual(Object.keys(main).sort(),['RunEntrypoint','default']);assert.equal((await main.default.fetch(new Request(origin))).status,503);
   const f=fixture();try{

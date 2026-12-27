@@ -1,3 +1,4 @@
+import { fontStyles } from './fonts.ts';
 import { jsx } from 'hono/jsx';
 
 /** Shared, script-free account page shell. CSS follows the browser's light/dark preference. */
@@ -38,10 +39,10 @@ export function signInProblem(path: string, status: number, message: string): st
   return null;
 }
 
-export const accountStyles = `
+export const accountStyles = `${fontStyles}
 :root{color-scheme:light dark;--bg:#f4f6f7;--panel:#fff;--ink:#202c34;--muted:#536572;--line:#c7d1d8;--stripe:#eef3f6;--accent:#005c83}
 @media(prefers-color-scheme:dark){:root{--bg:#151c22;--panel:#1d272f;--ink:#e3edf3;--muted:#a9bdca;--line:#425460;--stripe:#26343e;--accent:#86d3f5}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif}
 main{max-width:1420px;margin:auto;padding:32px}header{border-bottom:2px solid var(--accent);margin-bottom:28px}h1{font-size:24px;letter-spacing:-.5px}h1 span{font-weight:400;color:var(--muted)}h2{font-size:30px;letter-spacing:-.6px;margin:16px 0 4px}h3{font-size:20px;margin:0 0 8px}p{margin:8px 0 16px}a{color:var(--accent)}section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:22px;margin-top:24px}
 .secondary{color:var(--muted);font-weight:400}th .secondary{display:block;font-size:13px}.badge{display:inline-block;padding:3px 9px;border:1px solid var(--line);border-radius:5px;font-size:14px;white-space:nowrap}
 label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}input,select,button{font:inherit;border:1px solid var(--muted);border-radius:5px;padding:9px 11px;background:var(--panel);color:var(--ink);min-height:42px}input,select{width:100%}input::placeholder{color:var(--muted);opacity:1}button{font-size:14px;font-weight:600;cursor:pointer;border-color:var(--accent);color:var(--accent);white-space:nowrap}button:hover{background:var(--stripe)}button:disabled{opacity:.5;cursor:default}.settings button:disabled{opacity:1;color:var(--muted);background:var(--stripe);border-color:var(--line);cursor:not-allowed}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
