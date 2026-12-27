@@ -25,6 +25,9 @@ export function formProblem(request: Request, path: string, status: number, reas
   if (path === '/login' && (reason === 'csrf_denied' || reason === 'request_refused')) {
     return problem('<h2>Sign-in did not start</h2><p>This form may have expired. If you started in Run, try again there.</p><a href="/login">Sign in again</a>');
   }
+  if (reason === 'step_up_required' && (path === '/account/identities/link' || path === '/account/identities/unlink')) {
+    return problem('<h2>Verify your identity again</h2><p>Open Linked accounts and choose Verify with GitHub. Then try again.</p><a href="/account#settings">Your account</a>');
+  }
   if (reason !== 'csrf_denied') return null;
   const title = `<h2>Changes not saved</h2><p>This form may have expired. Return to ${people ? 'People' : 'your account'} and try again.</p>`;
   if (people) return problem(title + '<a href="/admin/people">Back to People</a>');
