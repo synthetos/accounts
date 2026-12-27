@@ -103,7 +103,7 @@ async function settings(identities: JSXNode[], fresh: boolean, form: Form) {
     '\n    ');
 }
 
-export async function accountPage(dashboard: Dashboard, now: number, session: AccountSession, formKey: CryptoKey): Promise<AccountResponse> {
+export async function accountPage(dashboard: Dashboard & { roleChanged: boolean }, now: number, session: AccountSession, formKey: CryptoKey): Promise<AccountResponse> {
   const fresh = dashboard.step_up_at !== null && dashboard.step_up_at > now - 600 && dashboard.step_up_at <= now;
   const form = accountForm(session.id, now, formKey);
   const identities = await Promise.all(dashboard.identities.map(async identity =>
@@ -116,6 +116,7 @@ export async function accountPage(dashboard: Dashboard, now: number, session: Ac
   return formPage(jsx('div', { class: 'dashboard' }, '\n    ',
     jsx('div', { class: 'profile' }, jsx('span', null, 'Signed in as ', jsx('strong', null, dashboard.name)),
       admin && jsx('a', { href: '/admin/people' }, 'People & access')), '\n    ',
+    dashboard.roleChanged && jsx('p', { role: 'status' }, 'Your role is now ', session.role, '.'),
     sessionPanel(sessions), '\n    ', await settings(identities, fresh, form)));
 }
 

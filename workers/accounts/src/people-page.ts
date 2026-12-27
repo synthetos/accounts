@@ -1,3 +1,4 @@
+import { peopleQuery } from './people-query.ts';
 import { formHtml } from './form-html.ts';
 import { Fragment, jsx as h, type JSXNode } from 'hono/jsx';
 import { ROLES } from './roles.ts';
@@ -47,11 +48,6 @@ function auditRow(entry: RoleAudit) {
     h('td', { 'data-label': 'Change' }, entry.oldRole ?? 'No access', ' → ', entry.newRole ?? 'No access'), line,
     h('td', { 'data-label': 'Changed by' }, entry.actor === null ? 'System' : '@' + entry.actor),
     h('td', { 'data-label': 'Reason' }, entry.reason));
-}
-
-export function peopleQuery(search: string, { role, page }: PeopleFilter): string {
-  if (!search && !role && page === 1) return '';
-  return '?' + new URLSearchParams({ q: search, role, page: String(page) }).toString();
 }
 
 function pagination(search: string, { role, page }: PeopleFilter, more: boolean) {

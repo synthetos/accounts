@@ -1,6 +1,8 @@
 import { clearHostCookie, createPkce, hashToken, hostCookie, randomToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
 import type { OAuthFlow, SessionForms } from './session.ts';
 import type { Env } from './app.ts';
+import { RoleStore } from './role-store.ts';
+import { savedChange } from './people-query.ts';
 import { AccountStore } from './account-store.ts';
 import { accountMessage, accountPage, confirmSignOut, continueToGitHub } from './account-page.ts';
 import { Store, type AccountSession } from './store.ts';
@@ -27,6 +29,12 @@ function checkAccountEnv(env: Env): asserts env is AccountEnv {
   check(env.IDENTITY && env.ACCOUNT_ORIGIN && env.RATE_KEY, 503, 'service_unavailable');
 }
 
+async function showRoleChange(url: URL, db: AccountEnv['IDENTITY'], session: AccountSession, now: number) {
+  const receipt = url.pathname === '/account' ? savedChange(url) : null;
+  if (!receipt) return false;
+  return await new RoleStore(db).selfDemotion(receipt, session.user_id, now) === session.role;
+}
+
 export async function account(request: Request, env: Env, forms: SessionForms, oauth: OAuthFlow): Promise<AccountResponse | null> {
   const { now, formKey } = forms;
   const url = new URL(request.url);
@@ -46,7 +54,11 @@ export async function account(request: Request, env: Env, forms: SessionForms, o
   }
   if (request.method === 'GET') {
     if (url.pathname === '/account/sessions/confirm') return confirmSignOut(session.id, now, formKey);
-    if (url.pathname === '/' || url.pathname === '/account') return accountPage(await db.dashboard(hash, now), now, session, formKey);
+    if (url.pathname === '/' || url.pathname === '/account') {
+      const dashboard = await db.dashboard(hash, now);
+      const roleChanged = await showRoleChange(url, env.IDENTITY, session, now);
+      return accountPage({ ...dashboard, roleChanged }, now, session, formKey);
+    }
     return { body: 'Not found.', status: 404 };
   }
   const action = routes[url.pathname];

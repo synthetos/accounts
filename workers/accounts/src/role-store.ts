@@ -54,6 +54,15 @@ export class RoleStore extends PrimaryStore {
       WHERE a.id=? AND a.actor_id=? AND a.at BETWEEN ? AND ?`, id, actor, now - 60, now).first<SavedChange>();
   }
 
+  // Match the committed target user, including changes through a linked GitHub identity.
+  async selfDemotion(id: string, actor: string, now: number): Promise<Role | null> {
+    const row = await this.q(`SELECT new_role AS role FROM role_audit
+      WHERE id=? AND actor_id=? AND user_id=actor_id AND old_role='admin'
+        AND new_role IN ('member','tester') AND at BETWEEN ? AND ?`, id, actor, now - 60, now)
+      .first<{ role: Role }>();
+    return row?.role ?? null;
+  }
+
   async change(hash: string, { target, role, reason, now, source }: RoleChange): Promise<string> {
     const profile = typeof source === 'string' ? null : source;
     const revision = typeof source === 'string' ? source : null;

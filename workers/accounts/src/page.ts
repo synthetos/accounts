@@ -12,12 +12,13 @@ const links = {
   switchUser: ['/login', 'Try another GitHub account'],
 } as const;
 
-export function notice(title: string, detail?: string, target?: keyof typeof links): string {
-  const link = target && links[target];
+export function notice(title: string, detail?: string, target?: keyof typeof links | { peopleQuery: string }): string {
+  const link = typeof target === 'object' ? links.people : target && links[target];
+  const suffix = typeof target === 'object' && target.peopleQuery ? target.peopleQuery + '#search' : '';
   return page(String(jsx('section', { class: 'signin' },
     jsx('h2', null, title),
     detail && jsx('p', null, detail),
-    link && jsx('a', { href: link[0] }, link[1]))));
+    link && jsx('a', { href: link[0] + suffix }, link[1]))));
 }
 
 /** Browser-only recovery text. Never echo a callback URL, state or provider message. */

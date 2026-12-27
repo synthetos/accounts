@@ -1,3 +1,4 @@
+import { peopleReturnQuery } from './people-query.ts';
 import { notice } from './page.ts';
 import { response } from './http.ts';
 
@@ -14,10 +15,10 @@ export function missingPage(request: Request): Response {
   return problem(404, 'Page not found', 'Check the address or open your account.', 'account');
 }
 
-function peopleProblem(status: number, reason: string) {
+function peopleProblem(status: number, reason: string, query: string) {
   if (status === 409) {
     if (reason === 'This changed since you loaded the page. Refresh and try again.') {
-      return problem(status, 'This row changed', 'Check the current role before making another change.', 'people');
+      return problem(status, 'This row changed', 'Check the current role before making another change.', { peopleQuery: query });
     }
     const conflicts = [
       'This person already has access, change it in their row.',
@@ -25,7 +26,7 @@ function peopleProblem(status: number, reason: string) {
       'No change made. Refresh the people page and try again.',
     ];
     const message = conflicts.find(text => text === reason);
-    if (message) return problem(status, 'Changes not saved', message, 'people');
+    if (message) return problem(status, 'Changes not saved', message, { peopleQuery: query });
   }
   if (status === 403 && reason === 'Access denied.') {
     return problem(status, 'Access denied', 'Check that you’re signed in as an admin. Then try again.', 'account');
@@ -37,10 +38,11 @@ function peopleProblem(status: number, reason: string) {
 export function formProblem(request: Request, path: string, status: number, reason: string): Response | null {
   if (request.method !== 'POST' || !browser(request)) return null;
   if (['/admin/people/add', '/admin/people/change'].includes(path)) {
+    const query = peopleReturnQuery(request);
     if (status === 403 && reason === 'csrf_denied') {
-      return problem(status, 'Changes not saved', 'This form may have expired. Return to People and try again.', 'people');
+      return problem(status, 'Changes not saved', 'This form may have expired. Return to People and try again.', { peopleQuery: query });
     }
-    return peopleProblem(status, reason);
+    return peopleProblem(status, reason, query);
   }
   if (status !== 403) return null;
   if (path === '/login' && (reason === 'csrf_denied' || reason === 'request_refused')) {
