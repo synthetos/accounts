@@ -305,7 +305,7 @@ test('the sign-in page says accounts are invite-only unless sign-up is open', as
   try {
     const response = await f.call('/login');
     const html = await response.text();
-    assert.match(html, /Use your GitHub account\./);
+    assert.match(html, /Use the GitHub account we invited\./);
     assert.match(html, /Accounts are invite-only for now\./);
     assert.doesNotMatch(html, /Synthetos GitHub account/);
     f.env.OPEN_SIGNUP = 'true';

@@ -2,10 +2,10 @@ import { formHtml } from './form-html.ts';
 import { jsx } from 'hono/jsx';
 
 export function loginForm(heading: string, openSignup: boolean, csrf: string, returnTo: string): string {
-  const access = openSignup ? '' : ' Accounts are invite-only for now.';
+  const access = openSignup ? 'Use your GitHub account.' : 'Accounts are invite-only for now. Use the GitHub account we invited.';
   const section = jsx('section', { class: 'signin' },
     jsx('h2', null, heading),
-    jsx('p', null, 'Use your GitHub account.', access),
+    jsx('p', null, access),
     jsx('form', { method: 'post', action: '/login' },
       jsx('input', { type: 'hidden', name: 'csrf', value: csrf }),
       jsx('input', { type: 'hidden', name: 'return_to', value: returnTo }),

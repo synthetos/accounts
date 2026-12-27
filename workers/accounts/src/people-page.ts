@@ -104,8 +104,9 @@ function peopleSection(people: Person[], search: string, csrf: string | null, fi
     pagination(search, filter, people.length > PEOPLE_PAGE_SIZE));
 }
 
-function history(audit: RoleAudit[], search: string) {
+function history(audit: RoleAudit[], search: string, role: PeopleFilter['role']) {
   return h('section', null, h('h3', { id: 'audit', tabindex: '-1' }, 'Role history'),
+    role !== '' && h('p', { class: 'secondary' }, 'The role filter only applies to People. Role history still uses your search.'),
     table(`Latest 100${search ? ' matching' : ''} changes (UTC).`,
       ['When', 'Person', 'Change', 'Changed by', 'Reason'], audit.map(auditRow), 'No changes recorded.'));
 }
@@ -118,6 +119,6 @@ export function peoplePage(people: Person[], audit: RoleAudit[], search: string,
     h('h2', null, 'People & access'), line,
     h('p', null, csrf === null ? 'You can view roles. Only admins can change them.' : 'Manage who can sign in and connect to machines.'), line,
     h('p', { class: 'secondary' }, 'Members can save their work. Testers, moderators and admins can connect. Moderators can view this page. Admins can manage access.'), line,
-    csrf !== null && addPerson(csrf), peopleSection(people, search, csrf, filter), line, history(audit, search));
+    csrf !== null && addPerson(csrf), peopleSection(people, search, csrf, filter), line, history(audit, search, filter.role));
   return formHtml(content);
 }
