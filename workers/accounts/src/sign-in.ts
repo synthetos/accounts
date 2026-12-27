@@ -38,8 +38,8 @@ async function runCue(flow: Continuation, origin: string, stateKey: CryptoKey): 
 async function restartIfExpired(path: string, flow: Continuation, store: Store): Promise<string | null> {
   if (!path.startsWith('/authorize/resume/') || flow) return null;
   const home = await store.runHome();
-  const restart = home ? `<a href="${escapeHtml(home)}">Start again at Run</a>` : 'Start again from the original app';
-  return `<p>This sign-in is no longer available. ${restart}.</p>`;
+  const restart = home ? `<a href="${escapeHtml(home)}">Start again at Run</a>` : '<a href="/account">Go to Synthetos Accounts</a>';
+  return `<section class="signin"><h2>This sign-in link is unavailable</h2><p>Start again from the app you were signing in to.</p>${restart}</section>`;
 }
 
 export async function signInRoutes(request: Request, origin: string, store: Store, provider: IdentityProvider,
@@ -55,7 +55,8 @@ export async function signInRoutes(request: Request, origin: string, store: Stor
     const nonce = randomToken();
     const csrf = await createFormToken(formKey, nonce, `login:${returnTo}`, now);
     const access = store.openSignup ? '' : ' Accounts are invite-only for now.';
-    return response(page(`${await runCue(flow, origin, stateKey)}<p>Sign in with your GitHub account.${access}</p><form method="post" action="/login"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"><button type="submit">Sign in with GitHub</button></form>`),
+    const heading = await runCue(flow, origin, stateKey) || '<h2>Sign in to Synthetos</h2>';
+    return response(page(`<section class="signin">${heading}<p>Sign in with your GitHub account.${access}</p><form method="post" action="/login"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"><button type="submit">Sign in with GitHub</button></form></section>`),
       200, { 'Set-Cookie': hostCookie(PREAUTH, nonce, { sameSite: 'Lax', maxAge: 600 }) }, true, true);
   }
   if (url.pathname === '/login' && request.method === 'POST') {
@@ -89,7 +90,7 @@ export async function signInRoutes(request: Request, origin: string, store: Stor
       const path = returnPath(flow.return_to, origin);
       const restart = await restartIfExpired(path, await continuation(request, path, store, now), store);
       const retry = path === '/' ? '/login' : '/login?retry=1&return_to=' + encodeURIComponent(path);
-      return response(page(restart ?? `<p>Sign-in was cancelled. <a href="${escapeHtml(retry)}">Try again</a>.</p>`), 400,
+      return response(page(restart ?? `<section class="signin"><h2>Sign-in was cancelled</h2><p>Return to the sign-in page to try again.</p><a href="${escapeHtml(retry)}">Try again</a></section>`), 400,
         { 'Set-Cookie': clearHostCookie(PREAUTH, 'Lax') }, true);
     }
     const verifier = await unseal(flow.pkce_verifier_enc, stateKey, `${origin}|${stateHash}|${nonceHash}`);

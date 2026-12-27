@@ -354,7 +354,7 @@ test('Run and Accounts show the browser label and last use, with only the curren
     const rows = html.match(/<tr><th scope="row">.*?<\/tr>/gs);
     assert.equal(rows.length, 2);
     assert.match(rows[0], /Accounts.*This session.*Chrome on macOS/s);
-    assert.match(rows[1], /Run<\/th><td>Chrome on macOS<\/td><td>.*?2033-05-18 03:35:20 UTC/s);
+    assert.match(rows[1], /Run<\/th><td data-label="Device">Chrome on macOS<\/td><td data-label="Last used">.*?2033-05-18 03:35:20 UTC/s);
     assert.doesNotMatch(rows[1], /This session/);
     assert.doesNotMatch(html, /device_fixture/);
   } finally { f.close(); }
@@ -393,5 +393,15 @@ test('the current session stays first when more than 100 sessions are active', a
     assert.equal(sessions.length, 100);
     assert.equal(sessions[0].fields.session, f.session.id);
     assert.equal(sessions[1].fields.session, 'extra101');
+  } finally { f.close(); }
+});
+
+test('the sessions table has a keyboard shortcut to settings and labels for narrow screens', async () => {
+  const f = await setup();
+  try {
+    const { html } = await f.dashboard();
+    assert.match(html, /href="#settings">Skip to account settings<\/a>.*<table>.*id="settings" tabindex="-1"/s);
+    for (const label of ['Device', 'Last used', 'Signed in', 'Country']) assert.ok(html.includes('data-label="' + label + '"'));
+    assert.match(html, /at least one year/);
   } finally { f.close(); }
 });
