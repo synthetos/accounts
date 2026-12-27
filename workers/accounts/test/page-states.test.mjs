@@ -76,7 +76,7 @@ for (const [role, step, rows] of [
     t.mock.method(AccountStore.prototype, 'dashboard', async () => ({ name: 'Ada', step_up_at: step, ...rows }));
     const key = await crypto.subtle.importKey('raw', new Uint8Array(32), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     const request = new Request(origin + '/account', { headers: { Cookie: '__Host-acct_sid=' + 'A'.repeat(43) } });
-    const result = await account(request, env, null, now, key, null, () => now);
+    const result = await account(request, env, { provider: null, now, formKey: key, stateKey: null, clock: () => now });
     assert.equal(result.status, 200);
     pin(name, result.body);
   });

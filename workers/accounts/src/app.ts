@@ -89,7 +89,7 @@ async function login(c: Accounts) {
 
 async function management(c: Accounts) {
   const { provider, now, formKey, stateKey, clock } = c.var.services;
-  const result = await account(c.req.raw, c.env, provider, now, formKey, stateKey, clock);
+  const result = await account(c.req.raw, c.env, { provider, now, formKey, stateKey, clock });
   if (!result && c.req.path === '/auth/github/callback') return login(c);
   return render(c.req.raw, result);
 }
