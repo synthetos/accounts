@@ -300,15 +300,15 @@ test('callback code boundaries are enforced before contacting the provider',asyn
   }
 });
 
-test('the sign-in page identifies the GitHub account needed for assigned access', async () => {
+test('the sign-in page says accounts are invite-only unless sign-up is open', async () => {
   const f = fixture();
   try {
     const response = await f.call('/login');
     const html = await response.text();
     assert.match(html, /Sign in with your GitHub account\./);
-    assert.match(html, /administrator/i);
+    assert.match(html, /Accounts are invite-only for now\./);
     assert.doesNotMatch(html, /Synthetos GitHub account/);
     f.env.OPEN_SIGNUP = 'true';
-    assert.doesNotMatch(await (await f.call('/login')).text(), /administrator/i);
+    assert.doesNotMatch(await (await f.call('/login')).text(), /invite-only/);
   } finally { f.close(); }
 });

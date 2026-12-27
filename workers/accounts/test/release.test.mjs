@@ -14,13 +14,13 @@ test('bootstrap configuration is numeric and fail-closed; existing roles superse
   }
   const f=fixture();try{
     f.env.GITHUB_ALLOWED_IDS='[]';const flow=await f.start();const r=await f.callback(flow,{GITHUB_ALLOWED_IDS:'["12345"]'});
-    assert.equal(r.status,403);assert.equal(await r.text(),'Access requires a role. Contact an administrator.');assert.equal(cookie(r,'__Host-acct_sid'),undefined);
+    assert.equal(r.status,403);assert.equal(await r.text(),'This GitHub account has not been invited. Accounts are invite-only for now.');assert.equal(cookie(r,'__Host-acct_sid'),undefined);
     for(const table of ['users','identities','sessions'])assert.equal(f.db.prepare(`SELECT count(*) n FROM ${table}`).get().n,0);
     const audit=f.db.prepare('SELECT * FROM security_audit').get();assert.equal(audit.event,'sign_in.denied');assert.equal(audit.user_id,null);assert.deepEqual(JSON.parse(audit.detail_json),{reason:'role_required'});
     f.env.GITHUB_ALLOWED_IDS='["12345"]';assert.equal((await f.callback(await f.start())).status,303);
     f.env.GITHUB_ALLOWED_IDS='[]';assert.equal((await f.callback(await f.start())).status,303);
     assert.equal(f.db.prepare('SELECT count(*) n FROM users').get().n,1);assert.equal(f.db.prepare('SELECT count(*) n FROM sessions').get().n,2);
-    await assert.rejects(new Store(f.env.IDENTITY,'["12345"]').signIn('other',profile,sha(randomToken()),f.now,f.now),/Access requires a role/);
+    await assert.rejects(new Store(f.env.IDENTITY,'["12345"]').signIn('other',profile,sha(randomToken()),f.now,f.now),/has not been invited/);
   }finally{f.close();}
 });
 

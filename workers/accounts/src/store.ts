@@ -48,10 +48,12 @@ export class Store {
       VALUES (?,?,'accounts',?,?,?,?,?)`, flow.state_hash, flow.browser_nonce_hash, callback, flow.return_to,
     flow.pkce_verifier_enc, now + 600, now).run();
   }
-  async canResume(hash: string, nonceHash: string, now: number): Promise<boolean> {
-    const row = await this.statement(`SELECT 1 FROM authorization_requests WHERE resume_hash=? AND browser_nonce_hash=?
-      AND used_at IS NULL AND created_at<=? AND expires_at>?`, hash, nonceHash, now, now).first();
-    return row !== null;
+  peekResume(hash: string, nonceHash: string, now: number) {
+    return this.statement(`SELECT request_enc,
+      (SELECT redirect_uris_json FROM oauth_clients WHERE id='run' AND kind='binding') AS runCallbacks
+      FROM authorization_requests WHERE resume_hash=? AND browser_nonce_hash=?
+      AND used_at IS NULL AND created_at<=? AND expires_at>?`, hash, nonceHash, now, now)
+      .first<{ request_enc: string; runCallbacks: string | null }>();
   }
   async runHome(): Promise<string | null> {
     const row = await this.statement(`SELECT json_extract(redirect_uris_json, '$[0]') AS callback

@@ -29,7 +29,7 @@ for (const [allowed, open, expected] of [['["12345"]', false, 'admin'], ['[]', t
 test('non-GitHub identities cannot bootstrap from a matching allowlist ID', async () => {
   const f = fixture(); try {
     await assert.rejects(admission(f.env.IDENTITY.withSession('first-primary'), '["12345"]', true, 'other', '12345', f.now),
-      { status: 403, message: 'Access requires a role. Contact an administrator.' });
+      { status: 403, message: 'This GitHub account has not been invited. Accounts are invite-only for now.' });
   } finally { f.close(); }
 });
 
@@ -38,7 +38,7 @@ test('existing roles only bypass bootstrap checks for the GitHub identity', asyn
     const user = f.db.prepare('SELECT user_id FROM roles').get().user_id;
     f.db.prepare("INSERT INTO identities(id,user_id,provider,provider_subject,login,linked_at) VALUES ('idn_other',?,'other','12345','other',?)").run(user, f.now);
     await assert.rejects(admission(f.env.IDENTITY.withSession('first-primary'), '[]', true, 'other', '12345', f.now),
-      { status: 403, message: 'Access requires a role. Contact an administrator.' });
+      { status: 403, message: 'This GitHub account has not been invited. Accounts are invite-only for now.' });
   } finally { f.close(); }
 });
 

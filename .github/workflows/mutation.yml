@@ -3,7 +3,7 @@
   "on": {
     "schedule": [
       {
-        "cron": "37 23 * * 0",
+        "cron": "37 23 * * *",
         "timezone": "America/New_York"
       }
     ],

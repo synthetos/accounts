@@ -22,7 +22,7 @@ export async function admission(db: DatabaseSession, allowedIds: string | undefi
   await db.prepare(`INSERT INTO security_audit(id,user_id,at,client,event,detail_json)
     VALUES (?,(SELECT user_id FROM identities WHERE provider=? AND provider_subject=?),?,'accounts','sign_in.denied',
     '{"reason":"role_required"}')`).bind(`aud_${randomToken()}`, provider, subject, now).run();
-  check(false, 403, 'Access requires a role. Contact an administrator.');
+  check(false, 403, 'This GitHub account has not been invited. Accounts are invite-only for now.');
 }
 
 export function bootstrap(db: DatabaseSession, subject: string, role: Role | null, now: number): Statement[] {
