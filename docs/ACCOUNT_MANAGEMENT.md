@@ -7,7 +7,7 @@ are HTML-escaped. Session rows show product, creation/last-use time, coarse
 browser/OS and country. Run sessions inherit the browser label from the Accounts
 session used to sign in. Raw user agents and IP addresses are not retained.
 
-Every account form uses a synchronizer token bound to the accounts session ID,
+Every account mutation form uses a synchronizer token bound to the session ID,
 action (including its target ID) and expiry. POST requires a valid accounts
 session, exact HTTPS Origin, same-origin Sec-Fetch-Site when present and form
 content type. Missing/duplicate fields, JSON bodies and cross-action tokens fail.
@@ -84,14 +84,40 @@ an admin only when there is no role history. Removing access prevents a
 later sign-in from bootstrapping that person again.
 
 Admins and moderators can inspect people and role history at `/admin/people`.
+Open **People & access** from the account page. Search by part of a GitHub
+username (case-insensitive, optional leading `@`) or by exact GitHub ID.
+Use **Current role** to narrow the list. **No access** shows people without a role.
+
+The server returns up to 25 people per page. **Previous** and **Next** keep
+the search and role filter. **Clear** resets both. **Role history** shows
+the latest 100 changes matching the search, regardless of role or page.
+On narrow screens, session and People rows stack with labels.
+
 Only admins can invite by GitHub login, change a role or remove access.
 Give a reason for each change. Use the existing row for someone who already
 has access. If the row changed, refresh and review it before trying again.
-The last admin cannot be removed or demoted.
+The last admin cannot be removed or demoted. A successful change returns
+to the unfiltered first page. Search again to check the new role.
 
 Members have no serial capability. Testers, moderators and admins have
 `run.connect`. See [Run binding](RP_CONTRACT.md#run-binding) for session
 checks and the [production checklist](production-provisioning.md) for setup.
+
+## Browser recovery
+
+| What happened | Next step |
+| --- | --- |
+| GitHub sign-in was cancelled (400) | Use **Try again**. If the link expired, restart from the original app. |
+| Invitation required (403) | Use the invited GitHub account. If you started in Run, try again there. |
+| Invalid People search (400) | Return to People. Check the role and page. Use up to 39 letters, digits or hyphens after any leading `@`. |
+| Expired form (403) | Open a fresh form from the recovery link. Check the current values before submitting. |
+| Stale or repeated role change (409) | Follow **Back to People** and check the current row. The stale submission did not change it. |
+| Session ended during an account change (401) | Sign in again. For a People change, lost access returns 403. Check the active account and role. |
+| Unknown page (404) | Check the address or follow **Your account**. |
+
+The [browser error tests](../workers/accounts/test/browser-errors.test.mjs)
+check recovery links and status codes. API clients should use protocol responses
+as described in the [relying-party contract](RP_CONTRACT.md).
 
 ## Operational limits
 
