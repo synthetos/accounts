@@ -30,7 +30,8 @@ export async function people(request: Request, env: Env, now: number, formKey: C
   if (request.method !== 'POST' || !['/admin/people/add', '/admin/people/change'].includes(url.pathname)) return { status: 404, body: 'Not found.' };
   const add = url.pathname.endsWith('/add');
   const body = new URLSearchParams(await readBody(request, 4096));
-  for (const name of body.keys()) check(['csrf', 'role', 'reason', add ? 'login' : 'github_id'].includes(name) && body.getAll(name).length === 1);
+  const allowed = ['csrf', 'role', 'reason', ...(add ? ['login'] : ['github_id', 'revision'])];
+  for (const name of body.keys()) check(allowed.includes(name) && body.getAll(name).length === 1);
   await assertFormMutation(request, env.ACCOUNT_ORIGIN, formKey, session.id, 'people', single(body, 'csrf'), now);
   const value = single(body, 'role');
   check(isRole(value) || (!add && value === 'remove'));
@@ -43,6 +44,6 @@ export async function people(request: Request, env: Env, now: number, formKey: C
     profile = await lookup(login); target = profile.subject;
   } else { target = single(body, 'github_id'); }
   check(/^[1-9][0-9]{0,15}$/.test(target) && Number.isSafeInteger(Number(target)));
-  await store.change(hash, target, role, reason, now, profile);
+  await store.change(hash, target, role, reason, now, profile ?? single(body, 'revision'));
   return { status: 303, body: null, headers: { Location: '/admin/people' } };
 }

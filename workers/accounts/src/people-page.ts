@@ -3,14 +3,16 @@ import { ROLES, type Role } from './roles.ts';
 import type { Person, RoleAudit } from './role-store.ts';
 
 function choices(selected: Role | null): string {
-  return ROLES.map(role => `<option value="${role}"${role === selected ? ' selected' : ''}>${role}</option>`).join('');
+  const prompt = selected === null ? '<option value="" selected disabled>Choose a role</option>' : '';
+  return prompt + ROLES.map(role => `<option value="${role}"${role === selected ? ' selected' : ''}>${role}</option>`).join('');
 }
 function fields(csrf: string): string { return `<input type="hidden" name="csrf" value="${e(csrf)}">`; }
 function personRow(person: Person, csrf: string | null): string {
   const label = e(person.login);
   const action = csrf === null ? '' : `<td><form method="post" action="/admin/people/change" class="role-form">
     ${fields(csrf)}<input type="hidden" name="github_id" value="${e(person.githubId)}">
-    <label>Role for @${label}<select name="role" aria-label="Role for @${label}">${choices(person.role)}<option value="remove">Remove access</option></select></label>
+    <input type="hidden" name="revision" value="${e(person.revision)}">
+    <label>Role for @${label}<select name="role" aria-label="Role for @${label}" required>${choices(person.role)}<option value="remove">Remove access</option></select></label>
     <label>Reason for @${label}<input name="reason" required maxlength="500" placeholder="Why is access changing?"></label>
     <button type="submit">Save</button></form></td>`;
   return `<tr><th scope="row">@${label}<span class="secondary">${e(person.name)}</span></th><td>${e(person.githubId)}</td>

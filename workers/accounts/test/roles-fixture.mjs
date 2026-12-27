@@ -23,6 +23,7 @@ export async function adminFixture() {
     body: new URLSearchParams({ csrf: await f.csrf(), ...fields }),
   });
   f.add = (role = 'tester') => f.post('add', { login: '@new-person', role, reason: 'Testing machine access' });
-  f.change = (id, role, reason = 'Access review') => f.post('change', { github_id: id, role, reason });
+  f.revision = async id => (await f.roles.people(id)).find(person => person.githubId === id)?.revision ?? '0';
+  f.change = async (id, role, reason = 'Access review') => f.post('change', { github_id: id, role, reason, revision: await f.revision(id) });
   return f;
 }

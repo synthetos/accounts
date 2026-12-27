@@ -4,8 +4,10 @@ import { check, HttpError, userId } from './security.ts';
 import type { DatabaseSession, IdentityDatabase, Statement } from './store.ts';
 import type { Role } from './roles.ts';
 
-export interface Person { id: string; login: string; githubId: string; name: string; role: Role | null }
+export interface Person { id: string; login: string; githubId: string; name: string; revision: string; role: Role | null }
 export interface RoleAudit { actor: string | null; login: string; githubId: string; oldRole: Role | null; newRole: Role | null; reason: string; at: number }
+// The indexed audit history is append-only, including removal and regrant in the same second.
+const REVISION = '(SELECT CAST(count(*) AS TEXT) FROM role_audit WHERE user_id=u.id)';
 const ADMIN = `EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id JOIN roles r ON r.user_id=u.id
   WHERE s.token_hash=? AND s.client='accounts' AND s.revoked_at IS NULL AND s.idle_expires_at>?
   AND s.abs_expires_at>? AND u.status='active' AND r.role='admin')`;
@@ -16,8 +18,8 @@ export class RoleStore {
   private q(sql: string, ...args: (string | number | null)[]): Statement { return this.db.prepare(sql).bind(...args); }
   async people(search: string): Promise<Person[]> {
     const row = await this.q(`SELECT json_group_array(json_object('id',id,'login',login,'githubId',provider_subject,
-      'name',display_name,'role',role)) AS items FROM (
-      SELECT u.id,i.login,i.provider_subject,u.display_name,r.role FROM users u JOIN identities i ON i.user_id=u.id
+      'name',display_name,'role',role,'revision',revision)) AS items FROM (
+      SELECT u.id,i.login,i.provider_subject,u.display_name,r.role,${REVISION} AS revision FROM users u JOIN identities i ON i.user_id=u.id
       LEFT JOIN roles r ON r.user_id=u.id WHERE i.provider='github' AND u.status='active'
       AND (?='' OR instr(lower(i.login),lower(?))>0 OR i.provider_subject=?)
       ORDER BY lower(i.login),i.provider_subject LIMIT 100)`, search, search, search).first<{ items: string }>();
@@ -33,15 +35,18 @@ export class RoleStore {
     search, search, search).first<{ items: string }>();
     return JSON.parse(row?.items ?? '[]') as RoleAudit[];
   }
-  async change(hash: string, target: string, role: Role | null, reason: string, now: number, profile?: ProviderProfile): Promise<void> {
+  async change(hash: string, target: string, role: Role | null, reason: string, now: number, source: ProviderProfile | string): Promise<void> {
+    const profile = typeof source === 'string' ? null : source;
+    const revision = typeof source === 'string' ? source : null;
     const audit = `rol_${randomToken()}`;
     const statements = profile ? this.provision(hash, profile, now) : [];
     statements.push(
       this.q(`INSERT INTO role_audit(id,actor_id,user_id,github_id,old_role,new_role,reason,at)
         SELECT ?,s.user_id,u.id,i.provider_subject,r.role,?,?,? FROM users u JOIN identities i ON i.user_id=u.id
         LEFT JOIN roles r ON r.user_id=u.id JOIN sessions s ON s.token_hash=?
-        WHERE i.provider='github' AND i.provider_subject=? AND u.status='active' AND r.role IS NOT ? AND ${ADMIN}`,
-      audit, role, reason, now, hash, target, role, hash, now, now),
+        WHERE i.provider='github' AND i.provider_subject=? AND u.status='active' AND r.role IS NOT ?
+        AND (CASE WHEN ? IS NULL THEN r.user_id IS NULL ELSE ${REVISION}=? END) AND ${ADMIN}`,
+      audit, role, reason, now, hash, target, role, revision, revision, hash, now, now),
       this.q(`INSERT INTO roles(user_id,role,granted_by,granted_at)
         SELECT user_id,new_role,actor_id,at FROM role_audit WHERE id=? AND new_role IS NOT NULL
         ON CONFLICT(user_id) DO UPDATE SET role=excluded.role,granted_by=excluded.granted_by,granted_at=excluded.granted_at`, audit),
@@ -54,7 +59,14 @@ export class RoleStore {
       if (error instanceof Error && error.message.includes('last_admin')) throw new HttpError(409, 'The last administrator cannot be removed or demoted.');
       throw error;
     }
-    check(results[profile ? 2 : 0]?.meta.changes === 1, 409, 'No change made. Refresh the people page and try again.');
+    if (results[profile ? 2 : 0]?.meta.changes === 1) return;
+    // Only classify a rejected write here. The audit INSERT enforces both guards atomically.
+    const current = await this.q(`SELECT r.role,${REVISION} AS revision FROM users u JOIN identities i ON i.user_id=u.id
+      LEFT JOIN roles r ON r.user_id=u.id WHERE i.provider='github' AND i.provider_subject=?`, target)
+      .first<{ role: Role | null; revision: string }>();
+    check(!profile || !current?.role, 409, 'This person already has access, change it in their row.');
+    check(profile || current?.revision === revision, 409, 'This changed since you loaded the page. Refresh and try again.');
+    throw new HttpError(409, 'No change made. Refresh the people page and try again.');
   }
   private provision(hash: string, profile: ProviderProfile, now: number): Statement[] {
     const candidate = userId(now);
