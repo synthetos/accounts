@@ -15,10 +15,10 @@ const ACTIVE = `s.revoked_at IS NULL AND s.idle_expires_at>? AND s.abs_expires_a
 const SESSION_FIELDS = `(SELECT role FROM roles WHERE user_id=u.id) AS role,s.id,u.id AS sub,u.display_name AS name,s.client,s.auth_at,s.step_up_at,
   s.created_at,s.last_seen_at,s.idle_expires_at,s.abs_expires_at,s.device_record_id,s.shared_computer,
   (SELECT json_group_array(json_object('provider',provider,'id',provider_subject,'login',login)) FROM identities WHERE user_id=u.id) AS identities_json`;
-export const RP_IDLE = 12 * 3600;
-export const RP_ABSOLUTE = 7 * 86400;
-export const INTROSPECTION_LIMIT = 600;
-export const INTROSPECTION_WINDOW = 60;
+const RP_IDLE = 12 * 3600;
+const RP_ABSOLUTE = 7 * 86400;
+const INTROSPECTION_LIMIT = 600;
+const INTROSPECTION_WINDOW = 60;
 
 /** Each instance starts with a primary read; no identity or session cache survives requests. */
 export class OidcStore {
