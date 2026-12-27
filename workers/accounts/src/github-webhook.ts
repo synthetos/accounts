@@ -1,14 +1,15 @@
+import { bodyReader } from './middleware/body.ts';
 import { utf8 } from '../../../packages/auth-core/src/encoding.ts';
 import { hashToken } from '../../../packages/auth-core/src/index.ts';
 import type { Store } from './store.ts';
-import { check, readBody, HttpError } from './security.ts';
+import { check, HttpError } from './security.ts';
 import { response } from './http.ts';
 
 export async function githubWebhook(request: Request, store: Store, secretValue: string, now: number): Promise<Response> {
   check(request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() === 'application/json');
   const signature = request.headers.get('X-Hub-Signature-256') ?? '';
   check(/^sha256=[0-9a-f]{64}$/.test(signature), 403);
-  const body = await readBody(request, 65_536);
+  const body = await bodyReader(request)('webhook');
   const secret = await crypto.subtle.importKey('raw', utf8(secretValue), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
   const bytes = Uint8Array.from(signature.slice(7).match(/../g) ?? [], (part) => parseInt(part, 16));
   check(await crypto.subtle.verify('HMAC', secret, bytes, utf8(body)), 403);

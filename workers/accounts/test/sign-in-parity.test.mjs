@@ -42,3 +42,33 @@ test('sign-in renderers escape text, form values and recovery URLs', async () =>
     assert.ok(render(input).includes('href="' + encoded + '"'));
   }
 });
+
+test('sign-in consumes the flow before provider calls and stops at consumption on cancellation', async t => {
+  const { Store } = await import('../src/store.ts');
+  const { GitHubProvider } = await import('../../../packages/idp/src/index.ts');
+  const calls = [];
+  for (const [type, methods] of [
+    [Store, ['rateLimit', 'start', 'consume', 'signIn']],
+    [GitHubProvider, ['authorizeUrl', 'exchange', 'profile']],
+  ]) {
+    for (const method of methods) {
+      const original = type.prototype[method];
+      t.mock.method(type.prototype, method, function (...args) {
+        calls.push(method);
+        return original.apply(this, args);
+      });
+    }
+  }
+  const f = fixture();
+  t.after(f.close);
+  const start = ['rateLimit', 'start', 'authorizeUrl'];
+  const flow = await f.start();
+  assert.deepEqual(calls, start);
+  assert.equal((await f.callback(flow)).status, 303);
+  assert.deepEqual(calls, [...start, 'consume', 'exchange', 'profile', 'signIn']);
+
+  calls.length = 0;
+  const cancelled = await f.callback(await f.start(), { error: 'access_denied' });
+  assert.equal(cancelled.status, 400);
+  assert.deepEqual(calls, [...start, 'consume']);
+});

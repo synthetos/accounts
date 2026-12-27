@@ -1,3 +1,7 @@
+import { formGuard } from './middleware/csrf.ts';
+import { bodyReader } from './middleware/body.ts';
+import { rateLimits } from './middleware/rate.ts';
+import { responseHeaders } from './middleware/headers.ts';
 import { Hono, type Context } from 'hono';
 import type { AccountResponse } from './account.ts';
 import { GitHubProvider, ProviderError, type IdentityProvider } from '../../../packages/idp/src/index.ts';
@@ -51,7 +55,8 @@ function validate(env: Env, url: URL) {
     clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET, form: env.FORM_KEY, state: env.OAUTH_STATE_KEY };
 }
 
-async function setup(env: Env, url: URL, deps: Dependencies) {
+async function setup(env: Env, request: Request, deps: Dependencies) {
+  const url = new URL(request.url);
   const { origin, db, rateKey, webhook, clientId, clientSecret, form, state } = validate(env, url);
   const clock = deps.now ?? (() => Math.floor(Date.now() / 1000));
   const now = clock();
@@ -64,32 +69,38 @@ async function setup(env: Env, url: URL, deps: Dependencies) {
   const formKey = await key(form, 'HMAC');
   const stateKey = await key(state, 'AES-GCM');
 
-  return { origin, now, clock, provider, store, formKey, stateKey, rateKey, webhook };
+  const guards = {
+    body: bodyReader(request),
+    form: formGuard(request, { origin, formKey, now }),
+    rate: rateLimits(request, db, { store, rateKey, now }),
+  };
+  return { origin, now, clock, provider, store, formKey, stateKey, guards, webhook };
 }
 
+export type Guards = Awaited<ReturnType<typeof setup>>['guards'];
 type Bindings = { Bindings: Env; Variables: { services: Awaited<ReturnType<typeof setup>> } };
 type Accounts = Context<Bindings>;
 
 function render(request: Request, result: AccountResponse | null) {
   if (!result || result.status === 404) return missingPage(request);
   return response(result.html ? page(result.body ?? '') : result.body, result.status,
-    result.headers, result.html, false, result.form);
+    result.headers, { html: result.html, formHtml: result.form });
 }
 
 async function protocol(c: Accounts) {
-  const result = await oidc(c.req.raw, c.env, c.var.services.now);
+  const result = await oidc(c.req.raw, c.env, c.var.services.now, c.var.services.guards);
   if (!result) return missingPage(c.req.raw);
   return response(result.body === null ? null : await result.text(), result.status, result.headers);
 }
 
 async function login(c: Accounts) {
-  const { origin, store, provider, now, formKey, stateKey, rateKey } = c.var.services;
-  return await signInRoutes(c.req.raw, origin, store, provider, now, formKey, stateKey, rateKey) ?? missingPage(c.req.raw);
+  const { origin, store, provider, now, formKey, stateKey, guards } = c.var.services;
+  return await signInRoutes(c.req.raw, { origin, store, provider, now, formKey, stateKey, guards }) ?? missingPage(c.req.raw);
 }
 
 async function management(c: Accounts) {
-  const { provider, now, formKey, stateKey, clock } = c.var.services;
-  const result = await account(c.req.raw, c.env, provider, now, formKey, stateKey, clock);
+  const { provider, now, formKey, stateKey, clock, guards } = c.var.services;
+  const result = await account(c.req.raw, c.env, { provider, now, formKey, stateKey, clock, guards });
   if (!result && c.req.path === '/auth/github/callback') return login(c);
   return render(c.req.raw, result);
 }
@@ -98,6 +109,7 @@ async function management(c: Accounts) {
 export function createApp(deps: Dependencies = {}) {
   // Use the original encoded path. Decoding aliases here would widen the public route.
   const app = new Hono<Bindings>({ getPath: request => new URL(request.url).pathname });
+  app.use(responseHeaders);
   app.onError((error, c) => failure(c.req.raw, error));
   app.notFound(c => missingPage(c.req.raw));
   app.get('/assets/accounts.css', async (c, next) => {
@@ -108,13 +120,13 @@ export function createApp(deps: Dependencies = {}) {
   app.use(async (c, next) => {
     if (c.env.AUTH_ENABLED !== 'true') return browserFallback(c.req.raw, 503, 'disabled') ??
       response('Identity service is not enabled.', 503, c.req.path === '/token' ? { Pragma: 'no-cache' } : {});
-    c.set('services', await setup(c.env, new URL(c.req.url), deps));
+    c.set('services', await setup(c.env, c.req.raw, deps));
     await next();
   });
   // Subtree handlers authenticate even unknown actions and unsupported methods.
   app.all('/admin/people/*', async c => {
-    const { now, formKey } = c.var.services;
-    return render(c.req.raw, await people(c.req.raw, c.env, now, formKey, deps.lookupPerson));
+    const { now, formKey, guards } = c.var.services;
+    return render(c.req.raw, await people(c.req.raw, c.env, { now, formKey, guards }, deps.lookupPerson));
   });
   app.on('GET', ['/.well-known/openid-configuration', '/jwks', '/authorize', '/authorize/resume/*'], protocol);
   app.on('POST', ['/introspect', '/token'], protocol);
@@ -153,7 +165,7 @@ function protocolFailure(path: string, error: unknown) {
 function requestFailure(request: Request, path: string, error: HttpError) {
   if (request.method === 'GET' && request.headers.get('Accept')?.includes('text/html')) {
     const html = signInProblem(new URL(request.url).pathname, error.status, error.message);
-    if (html) return response(html, error.status, {}, true);
+    if (html) return response(html, error.status, {}, { html: true });
   }
   return formProblem(request, path, error.status, error.message) ??
     browserFallback(request, error.status, error.message) ?? response(error.message, error.status);
