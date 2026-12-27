@@ -111,3 +111,25 @@ test('search and CSRF values stay escaped inside their input attributes', () => 
   assert.deepEqual([...html.matchAll(/name="(q|csrf)"[^>]*value="([^"]*)"/g)].map(([, name, value]) => [name, value]),
     [['csrf', '&quot;&gt;&lt;script&gt;'], ['q', '&quot;&gt;&lt;script&gt;']]);
 });
+
+test('empty searches keep the query and a way back to the full list for both roles', () => {
+  for (const [token, columns] of [[null, 3], ['form-token', 4]]) {
+    const html = peoplePage([], [], 'no-match', token);
+    assert.match(html, /name="q"[^>]*value="no-match"/);
+    assert.match(html, /href="\/admin\/people">Clear<\/a>/);
+    assert.ok(html.includes(`<td colspan="${columns}">No people found.</td>`));
+    assert.match(html, /Latest 100 matching changes \(UTC\)/);
+    assert.match(html, /colspan="5">No changes recorded\./);
+    assert.equal(html.includes('Add person'), token !== null);
+  }
+});
+
+test('a moderator can distinguish a system grant from removal by an admin without edit forms', () => {
+  const html = peoplePage([{ ...person, role: null }], [
+    { ...event, oldRole: 'tester', newRole: null },
+    { ...event, actor: null, oldRole: null },
+  ], '', null);
+  assert.match(html, /tester → No access.*?@admin/s);
+  assert.match(html, /No access → tester.*?System/s);
+  assert.doesNotMatch(html, /method="post"|name="csrf"|Change access/);
+});
