@@ -133,3 +133,12 @@ test('a moderator can distinguish a system grant from removal by an admin withou
   assert.match(html, /No access → tester.*?System/s);
   assert.doesNotMatch(html, /method="post"|name="csrf"|Change access/);
 });
+
+test('role history explains its scope only while a role filter is active', () => {
+  const text = 'The role filter only applies to People. Role history still uses your search.';
+  for (const role of ['member', 'none']) {
+    const html = peoplePage([], [], 'alice', { csrf: null, filter: { role, page: 1 } });
+    assert.ok(html.includes(text));
+  }
+  assert.ok(!peoplePage([], [], 'alice', { csrf: null }).includes(text));
+});

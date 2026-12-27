@@ -346,3 +346,14 @@ test('an expired browser continuation has a recovery page without redirecting or
     assert.ok(!html.includes(path));
   } finally { f.close(); }
 });
+
+test('only invite-only sign-in asks for the invited GitHub account', async t => {
+  const f = fixture();
+  t.after(f.close);
+  const closed = await (await f.call('/login')).text();
+  assert.match(closed, /Use the GitHub account we invited\..*Sign in with GitHub/s);
+  f.env.OPEN_SIGNUP = 'true';
+  const open = await (await f.call('/login')).text();
+  assert.match(open, /Use your GitHub account\./);
+  assert.doesNotMatch(open, /invited/);
+});
