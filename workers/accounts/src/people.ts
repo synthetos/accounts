@@ -8,7 +8,8 @@ import { RoleStore } from './role-store.ts';
 import { isRole } from './roles.ts';
 import { check, single } from './security.ts';
 import { githubPerson } from './github-person.ts';
-import { peoplePage, peopleQuery } from './people-page.ts';
+import { peoplePage } from './people-page.ts';
+import { peopleQuery, directoryFilter, savedChange } from './people-query.ts';
 
 import { REASON_LIMIT } from './middleware/body.ts';
 
@@ -21,12 +22,6 @@ interface PeopleOptions {
 function directoryLocation(query: string, receipt: string | null) {
   const base = '/admin/people' + query;
   return receipt ? base + (query ? '&' : '?') + 'saved=' + receipt + '#search' : base + '#search';
-}
-
-function savedChange(url: URL): string | null {
-  const ids = url.searchParams.getAll('saved');
-  const id = ids[0];
-  return ids.length === 1 && id && /^rol_[\w-]{43}$/.test(id) ? id : null;
 }
 
 export async function people(request: Request, env: Env, { now, formKey, guards }: PeopleOptions,
@@ -71,6 +66,10 @@ interface ChangeContext {
   guards: Guards;
 }
 
+function mayLoseDirectoryAccess(add: boolean, role: string | null) {
+  return !add && (role === 'member' || role === 'tester');
+}
+
 async function save(url: URL, store: RoleStore, { hash, session, now, guards }: ChangeContext,
   lookup: (login: string) => Promise<ProviderProfile>): Promise<AccountResponse> {
   const add = url.pathname.endsWith('/add');
@@ -92,16 +91,8 @@ async function save(url: URL, store: RoleStore, { hash, session, now, guards }: 
   } else { target = single(body, 'github_id'); }
   check(/^[1-9][0-9]{0,15}$/.test(target) && Number.isSafeInteger(Number(target)));
   const receipt = await store.change(hash, { target, role, reason, now, source: profile ?? single(body, 'revision') });
+  if (mayLoseDirectoryAccess(add, role) && await store.selfDemotion(receipt, session.user_id, now)) {
+    return { status: 303, body: null, headers: { Location: '/account?saved=' + receipt } };
+  }
   return { status: 303, body: null, headers: { Location: directoryLocation(query, receipt) } };
-}
-
-function directoryFilter(url: URL) {
-  const search = (url.searchParams.get('q') ?? '').replace(/^@/, '').trim();
-  check(url.searchParams.getAll('q').length <= 1 && search.length <= 39 && /^[a-zA-Z0-9-]*$/.test(search));
-  const role = url.searchParams.get('role') ?? '';
-  const page = url.searchParams.get('page') ?? '1';
-  check(url.searchParams.getAll('role').length <= 1 && (role === '' || role === 'none' || isRole(role)));
-  check(url.searchParams.getAll('page').length <= 1 && /^[1-9][0-9]{0,8}$/.test(page));
-  const filter = { role, page: Number(page) } as const;
-  return { search, filter };
 }

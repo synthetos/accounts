@@ -70,3 +70,25 @@ test('a moderator can return to People, and another person’s demotion keeps th
     assert.equal((await f.admin(location)).status, 200);
   }
 });
+
+test('a receipt must be for this actor, their own account and their current role', async t => {
+  const f = await adminFixture();
+  t.after(f.close);
+  await f.add('admin');
+  await f.change('12345', 'member');
+  const user = id => f.db.prepare('SELECT user_id FROM identities WHERE provider_subject=?').get(id).user_id;
+  const me = user('12345'), other = user('45678');
+  const insert = f.db.prepare(`INSERT INTO role_audit(id,actor_id,user_id,github_id,old_role,new_role,reason,at)
+    VALUES(?,?,?,?,'admin',?,'Review',?)`);
+  for (const [key, actor, target, role] of [
+    ['a', other, other, 'member'],
+    ['b', me, other, 'member'],
+    ['c', me, me, 'tester'],
+  ]) {
+    const id = 'rol_' + key.repeat(43);
+    insert.run(id, actor, target, target === me ? '12345' : '45678', role, f.now);
+    const response = await f.admin('/account?saved=' + id);
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(await response.text(), /Your role is now/);
+  }
+});
