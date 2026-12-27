@@ -3,10 +3,10 @@
 Report vulnerabilities privately to the repository owner. Never post bearer tokens,
 OAuth codes, signing keys or personal records in issues or test evidence.
 
-This repository currently contains foundations only. The Worker returns 503;
-GitHub sign-in, OIDC routes and session storage handlers are not implemented.
+Accounts is live at accounts.synthetos.com and handles real sign-ins. Treat every
+change to sign-in, sessions, roles, tokens, migrations or workflows as sensitive:
+it needs independent review before merge, and production deploys need the owner's
+approval in the protected **production** environment.
 
-All authentication and schema changes require independent review. Before enabling
-CI deployments, configure native branch protection with two approving reviewers
-with write access, required Code Owner review, stale approval dismissal and no
-bypass. In-repository CI cannot protect itself from edits in the same PR.
+In-repository CI cannot protect itself from edits in the same pull request. Branch
+protection and environment rules are configured in GitHub settings, not here.
