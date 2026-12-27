@@ -31,9 +31,6 @@ export function returnPath(value: string, origin: string): string {
   check(value.length <= 256 && /^\/(?![/\\])[a-z0-9/_-]*$/.test(value) && !/[^a-z0-9/_-]/.test(value) && new URL(value, origin).origin === origin);
   return value;
 }
-export function escapeHtml(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
-}
 export async function key(encoded: string, algorithm: 'AES-GCM' | 'HMAC'): Promise<CryptoKey> {
   const bytes = decodeBase64url(encoded); check(bytes.length === 32, 503, 'service_unavailable');
   return crypto.subtle.importKey('raw', bytes, algorithm === 'HMAC' ? { name: 'HMAC', hash: 'SHA-256' } : algorithm,

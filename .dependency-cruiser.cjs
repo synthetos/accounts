@@ -1,5 +1,9 @@
 module.exports = {
   forbidden: [
+    // Keep the 5.0.3 router away from validators, streaming helpers and adapters.
+    { name: 'accounts-hono-entrypoints', severity: 'error',
+      from: { path: '^workers/accounts/src/' },
+      to: { path: '(^|/)node_modules/(@hono/|hono/(?!dist/(jsx/)?index\\.js$))' } },
     { name: 'runtime-builtin-only-in-entrypoints', severity: 'error',
       from: { pathNot: '^workers/accounts/src/entrypoints\\.ts$' }, to: { path: '^cloudflare:workers$' } },
     {
@@ -23,6 +27,7 @@ module.exports = {
     },
   ],
   options: {
+    enhancedResolveOptions: { exportsFields: ['exports'], conditionNames: ['import', 'default'] },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: 'tsconfig.json' },
     doNotFollow: { path: 'node_modules' },

@@ -40,6 +40,9 @@ test('the shipped root module serves the public routes and fails closed', async 
     const css = await get('/assets/accounts.css');
     assert.equal(css.status, 200);
     assert.match(css.headers.get('Content-Type'), /^text\/css/);
+    const head = await worker.fetch(origin + '/login', { method: 'HEAD' });
+    assert.equal(head.status, 404);
+    assert.equal(await head.text(), '');
     const page = await get('/login');
     assert.equal(page.status, 200);
     assert.match(await page.text(), /<form/);

@@ -35,7 +35,7 @@ export async function people(request: Request, env: Env, now: number, formKey: C
     }
     const csrf = session.role === 'admin' ? await createFormToken(formKey, session.id, 'people', now) : null;
     return { status: 200, html: true, form: true,
-      body: peoplePage(rows, await store.audit(search), search, csrf, filter) };
+      body: peoplePage(rows, await store.audit(search), search, { csrf, filter }) };
   }
   check(session.role === 'admin', 403, 'Access denied.');
   if (request.method !== 'POST' || !['/admin/people/add', '/admin/people/change'].includes(url.pathname)) return { status: 404, body: 'Not found.' };

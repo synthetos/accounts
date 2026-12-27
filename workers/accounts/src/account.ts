@@ -1,9 +1,10 @@
-import { assertFormMutation, clearHostCookie, createFormToken, createPkce, hashToken, hostCookie, randomToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
+import { assertFormMutation, clearHostCookie, createPkce, hashToken, hostCookie, randomToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
 import type { IdentityProvider } from '../../../packages/idp/src/index.ts';
 import type { Env } from './app.ts';
 import { AccountStore } from './account-store.ts';
-import { Store, type AccountSession } from './store.ts';
-import { check, escapeHtml, keyedHash, key, readBody, seal, single, unseal } from './security.ts';
+import { accountMessage, accountPage, confirmSignOut, continueToGitHub } from './account-page.ts';
+import { Store } from './store.ts';
+import { check, keyedHash, key, readBody, seal, single, unseal } from './security.ts';
 
 const routes: Readonly<Record<string, string>> = { '/account/step-up': 'step_up', '/account/identities/link': 'link',
     '/account/identities/unlink': 'unlink', '/account/sessions/revoke': 'revoke', '/account/sessions/revoke-all': 'revoke_all',
@@ -12,7 +13,6 @@ const SID = '__Host-acct_sid';
 const NONCE = '__Host-acct_manage';
 export interface AccountResponse { body: string | null; status: number; headers?: HeadersInit; html?: boolean; form?: boolean }
 const redirect = (headers: Record<string, string> = {}): AccountResponse => ({ body: null, status: 303, headers: { Location: '/account', ...headers } });
-function labelTime(seconds: number): string { return new Date(seconds * 1000).toISOString().replace('T', ' ').replace('.000Z', ' UTC'); }
 export function coarseClient(request: Request): { device: string; country: string | null } {
   const ua = request.headers.get('User-Agent') ?? '';
   const browser = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Other browser';
@@ -40,7 +40,7 @@ export async function account(request: Request, env: Env, provider: IdentityProv
     const headers = new Headers({ 'Set-Cookie': clearHostCookie(NONCE, 'Lax') });
     if (url.searchParams.has('error')) {
       check(single(url.searchParams, 'error') === 'access_denied');
-      return { body: '<p>Verification was cancelled. <a href="/account">Your account</a>.</p>', status: 400, headers, html: true };
+      return { body: accountMessage('Verification was cancelled.'), status: 400, headers, html: true };
     }
     const code = single(url.searchParams, 'code'); check(code.length <= 1024 && !/[\s\x00-\x1f]/.test(code));
     const verifier = await unseal(flow.pkce_verifier_enc, stateKey, `${env.ACCOUNT_ORIGIN}|management|${flow.purpose}|${flow.session_id}|${stateHash}|${nonceHash}`);
@@ -51,7 +51,7 @@ export async function account(request: Request, env: Env, provider: IdentityProv
       const accepted = await db.finishStepUp(hash, flow, provider.name, profile.subject, finishedAt);
       if (!accepted) {
         headers.append('Set-Cookie', clearHostCookie(SID, 'Lax'));
-        return { body: '<p>That GitHub account isn’t linked to this Synthetos account. We signed you out of this session. <a href="/login">Sign in again</a>.</p>', status: 403, headers, html: true };
+        return { body: accountMessage('That GitHub account isn’t linked to this Synthetos account. We signed you out of this session.', true), status: 403, headers, html: true };
       }
     } else {
       await db.finishLink(hash, flow, provider.name, profile, finishedAt);
@@ -63,12 +63,12 @@ export async function account(request: Request, env: Env, provider: IdentityProv
   if (session === null || hash === null) {
     const headers = { Location: '/login', 'Set-Cookie': clearHostCookie(SID, 'Lax') };
     if (request.method === 'GET') return { body: null, status: 303, headers };
-    return { body: '<p>Your session has ended. No changes were made. <a href="/login">Sign in again</a>.</p>',
+    return { body: accountMessage('Your session has ended. No changes were made.', true),
       status: 401, headers, html: true };
   }
   if (request.method === 'GET') {
     if (url.pathname === '/account/sessions/confirm') return confirmSignOut(session.id, now, formKey);
-    if (url.pathname === '/' || url.pathname === '/account') return accountPage(db, hash, now, session, formKey);
+    if (url.pathname === '/' || url.pathname === '/account') return accountPage(await db.dashboard(hash, now), now, session, formKey);
     return { body: 'Not found.', status: 404 };
   }
   const action = routes[url.pathname];
@@ -83,7 +83,7 @@ export async function account(request: Request, env: Env, provider: IdentityProv
     return redirect(target === null || target === session.id ? { 'Set-Cookie': clearHostCookie(SID, 'Lax') } : {});
   }
   if (action !== 'step_up') await db.requireFresh(hash, now);
-  if (action === 'export' || action === 'delete') return { body: '<p>This feature is not available yet. <a href="/account">Your account</a>.</p>', status: 501, html: true };
+  if (action === 'export' || action === 'delete') return { body: accountMessage('This feature is not available yet.'), status: 501, html: true };
   if (action === 'unlink') {
     check(target !== null); await db.unlink(hash, target, now);
     const active = await new Store(env.IDENTITY).validate(hash, now);
@@ -99,63 +99,5 @@ export async function account(request: Request, env: Env, provider: IdentityProv
   // A hyperlink avoids Chromium's form-action check on a form submission's redirect chain.
   // This response has no form and uses no-referrer; /account never gains a GitHub form-action exception.
   return { status: 200, html: true, headers: { 'Set-Cookie': hostCookie(NONCE, nonce, { sameSite: 'Lax', maxAge: 600 }) },
-    body: `<p>${purpose === 'step_up' ? 'Verify your identity with GitHub. Choose an account linked to this Synthetos account.' : 'Choose the GitHub account you want to link. It must not belong to another Synthetos account.'}</p><p><a href="${escapeHtml(destination)}" rel="noreferrer">Continue to GitHub</a></p><p><a href="/account">Your account</a></p>` };
-}
-
-async function accountPage(db: AccountStore, hash: string, now: number, session: AccountSession, formKey: CryptoKey): Promise<AccountResponse> {
-  const dashboard = await db.dashboard(hash, now);
-  const fresh = dashboard.step_up_at !== null && dashboard.step_up_at > now - 600 && dashboard.step_up_at <= now;
-  const form = accountForm(session.id, now, formKey);
-  const identities = await Promise.all(dashboard.identities.map(async (identity) => `<li>${identity.provider === 'github' ? 'GitHub' : escapeHtml(identity.provider)}: @${escapeHtml(identity.login)} (ID ${escapeHtml(identity.subject)})${await form('/account/identities/unlink', `unlink:${identity.id}`, `Unlink ${identity.login}`, { name: 'identity', value: identity.id }, !fresh || dashboard.identities.length < 2)}</li>`));
-  const sessions = await Promise.all(dashboard.sessions.map(async entry => {
-    const app = entry.client === 'run' ? 'Run' : entry.client === 'accounts' ? 'Accounts' : entry.client;
-    const current = entry.id === session.id ? ' <span class="current">This session</span>' : '';
-    const device = entry.device || 'Unknown device';
-    const label = entry.id === session.id ? 'Sign out of this session' : `Sign out of ${app} on ${device}. Last used ${labelTime(entry.seen)}`;
-    const revoke = await form('/account/sessions/revoke', `revoke:${entry.id}`, 'Sign out', { name: 'session', value: entry.id }, false, label);
-    return `<tr><th scope="row">${escapeHtml(app)}${current}</th><td data-label="Device">${escapeHtml(device)}</td><td data-label="Last used">${labelTime(entry.seen)}</td>
-      <td data-label="Signed in">${labelTime(entry.created)}</td><td data-label="Country">${escapeHtml(entry.country ?? 'Not recorded')}</td><td>${revoke}</td></tr>`;
-  }));
-  const admin = session.role === 'admin' || session.role === 'moderator' ? '<a href="/admin/people">People &amp; access</a>' : '';
-  return { status: 200, html: true, form: true, body: `<div class="dashboard">
-    <div class="profile"><span>Signed in as <strong>${escapeHtml(dashboard.name)}</strong></span>${admin}</div>
-    <section class="sessions" aria-labelledby="sessions-title">
-      <div class="session-head"><div><h2 id="sessions-title">Active sessions</h2>
-      <p>Sign out of any session you don’t recognize.</p></div>
-      <a class="all-sessions" href="/account/sessions/confirm">Sign out everywhere</a></div>
-      <a class="skip-sessions" href="#settings">Skip to account settings</a>
-      <div class="table-scroll" role="region" aria-label="Session list" tabindex="0"><table><thead><tr><th scope="col">App</th><th scope="col">Device</th><th scope="col">Last used</th><th scope="col">Signed in</th><th scope="col">Country</th><th scope="col">Action</th></tr></thead><tbody>${sessions.join('')}</tbody></table></div>
-      ${sessions.length === 100 ? '<p>This session is first. Below are up to 99 others, most recent first.</p>' : ''}
-      <p class="secondary">Signing out does not stop a running machine. Pause, Stop and recovery controls remain available.</p>
-    </section>
-    <div class="settings" id="settings" tabindex="-1">
-      <details><summary>Linked accounts</summary><ul>${identities.join('')}</ul>
-        <p>${fresh ? 'Identity verified. You can link or unlink accounts for ten minutes after verification.' : 'Verify with GitHub to change your linked accounts.'}</p>
-        <div class="actions">${await form('/account/step-up', 'step_up', 'Verify with GitHub')}
-        ${await form('/account/identities/link', 'link', 'Link another GitHub account', undefined, !fresh)}</div>
-        <p>Keep at least one account linked. Linking does not merge accounts.</p>
-      </details>
-      <details><summary>Your data</summary>
-        <p>You can’t export your data or delete your account yet.</p>
-        <div class="actions">${await form('/account/export', 'export', 'Request data export', undefined, true)}${await form('/account/delete', 'delete', 'Delete account', undefined, true)}</div>
-        <p>We keep records of security events for at least one year. Posts on GitHub stay there.</p>
-      </details>
-    </div></div>` };
-}
-
-function accountForm(sessionId: string, now: number, formKey: CryptoKey) {
-  return async (path: string, action: string, button: string, field?: { name: string; value: string }, disabled = false, label?: string): Promise<string> => {
-    const csrf = await createFormToken(formKey, sessionId, action, now);
-    return `<form method="post" action="${path}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}">${field ? `<input type="hidden" name="${field.name}" value="${escapeHtml(field.value)}">` : ''}<button type="submit"${label ? ` aria-label="${escapeHtml(label)}"` : ''}${disabled ? ' disabled' : ''}>${escapeHtml(button)}</button></form>`;
-  };
-}
-
-async function confirmSignOut(sessionId: string, now: number, formKey: CryptoKey): Promise<AccountResponse> {
-  const form = accountForm(sessionId, now, formKey);
-  return { status: 200, html: true, form: true, body: `<section class="confirm-signout">
-    <h2>Sign out everywhere?</h2>
-    <p>You’ll sign out of Run and Synthetos Accounts on every device. Your other Synthetos sessions will end too.</p>
-    <p>Signing out does not stop a running machine.</p>
-    <div class="actions"><a href="/account">Cancel</a>${await form('/account/sessions/revoke-all', 'revoke_all', 'Sign out everywhere')}</div>
-  </section>` };
+    body: continueToGitHub(purpose, destination) };
 }

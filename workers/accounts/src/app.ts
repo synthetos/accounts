@@ -1,3 +1,5 @@
+import { Hono, type Context } from 'hono';
+import type { AccountResponse } from './account.ts';
 import { GitHubProvider, ProviderError, type IdentityProvider } from '../../../packages/idp/src/index.ts';
 import { AuthError } from '../../../packages/auth-core/src/index.ts';
 import { utf8 } from '../../../packages/auth-core/src/encoding.ts';
@@ -31,80 +33,139 @@ export interface Env {
   IDENTITY?: IdentityDatabase;
 }
 
+interface Dependencies {
+  provider?: IdentityProvider;
+  now?: () => number;
+  lookupPerson?: (login: string) => Promise<ProviderProfile>;
+}
+
+function validate(env: Env, url: URL) {
+  const origin = env.ACCOUNT_ORIGIN ?? '';
+  check(new URL(origin).origin === origin && origin.startsWith('https://'), 503, 'service_unavailable');
+  check(url.origin === origin, 400);
+  check(env.IDENTITY && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && env.GITHUB_APP_ID &&
+    /^[1-9][0-9]*$/.test(env.GITHUB_APP_ID) && env.GITHUB_APP_ID !== '5559540' &&
+    env.OAUTH_STATE_KEY && env.FORM_KEY && env.RATE_KEY && env.GITHUB_WEBHOOK_SECRET &&
+    utf8(env.GITHUB_WEBHOOK_SECRET).length >= 32, 503, 'service_unavailable');
+  return { origin, db: env.IDENTITY, rateKey: env.RATE_KEY, webhook: env.GITHUB_WEBHOOK_SECRET,
+    clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET, form: env.FORM_KEY, state: env.OAUTH_STATE_KEY };
+}
+
+async function setup(env: Env, url: URL, deps: Dependencies) {
+  const { origin, db, rateKey, webhook, clientId, clientSecret, form, state } = validate(env, url);
+  const clock = deps.now ?? (() => Math.floor(Date.now() / 1000));
+  const now = clock();
+  check(Number.isSafeInteger(now) && now >= 0 && now <= 281_474_976_710, 503, 'service_unavailable');
+  const callback = `${origin}/auth/github/callback`;
+  const provider = deps.provider ?? new GitHubProvider({ clientId,
+    clientSecret, redirectUri: callback });
+  check(provider.name === 'github', 503, 'service_unavailable');
+  const store = new Store(db, env.GITHUB_ALLOWED_IDS, env.OPEN_SIGNUP === 'true');
+  const formKey = await key(form, 'HMAC');
+  const stateKey = await key(state, 'AES-GCM');
+
+  return { origin, now, clock, provider, store, formKey, stateKey, rateKey, webhook };
+}
+
+type Bindings = { Bindings: Env; Variables: { services: Awaited<ReturnType<typeof setup>> } };
+type Accounts = Context<Bindings>;
+
+function render(request: Request, result: AccountResponse | null) {
+  if (!result || result.status === 404) return missingPage(request);
+  return response(result.html ? page(result.body ?? '') : result.body, result.status,
+    result.headers, result.html, false, result.form);
+}
+
+async function protocol(c: Accounts) {
+  const result = await oidc(c.req.raw, c.env, c.var.services.now);
+  if (!result) return missingPage(c.req.raw);
+  return response(result.body === null ? null : await result.text(), result.status, result.headers);
+}
+
+async function login(c: Accounts) {
+  const { origin, store, provider, now, formKey, stateKey, rateKey } = c.var.services;
+  return await signInRoutes(c.req.raw, origin, store, provider, now, formKey, stateKey, rateKey) ?? missingPage(c.req.raw);
+}
+
+async function management(c: Accounts) {
+  const { provider, now, formKey, stateKey, clock } = c.var.services;
+  const result = await account(c.req.raw, c.env, provider, now, formKey, stateKey, clock);
+  if (!result && c.req.path === '/auth/github/callback') return login(c);
+  return render(c.req.raw, result);
+}
+
 /** Test dependencies are injected by callers, never selected from requests or environment flags. */
-export function createApp(deps: { provider?: IdentityProvider; now?: () => number; lookupPerson?: (login: string) => Promise<ProviderProfile> } = {}) {
+export function createApp(deps: Dependencies = {}) {
+  // Use the original encoded path. Decoding aliases here would widen the public route.
+  const app = new Hono<Bindings>({ getPath: request => new URL(request.url).pathname });
+  app.onError((error, c) => failure(c.req.raw, error));
+  app.notFound(c => missingPage(c.req.raw));
+  app.get('/assets/accounts.css', async (c, next) => {
+    // Hono dispatches HEAD through GET, but only a real GET is public.
+    if (c.req.raw.method !== 'GET') return next();
+    return response(accountStyles, 200, { 'Content-Type': 'text/css; charset=utf-8' });
+  });
+  app.use(async (c, next) => {
+    if (c.env.AUTH_ENABLED !== 'true') return browserFallback(c.req.raw, 503, 'disabled') ??
+      response('Identity service is not enabled.', 503, c.req.path === '/token' ? { Pragma: 'no-cache' } : {});
+    c.set('services', await setup(c.env, new URL(c.req.url), deps));
+    await next();
+  });
+  // Subtree handlers authenticate even unknown actions and unsupported methods.
+  app.all('/admin/people/*', async c => {
+    const { now, formKey } = c.var.services;
+    return render(c.req.raw, await people(c.req.raw, c.env, now, formKey, deps.lookupPerson));
+  });
+  app.on('GET', ['/.well-known/openid-configuration', '/jwks', '/authorize', '/authorize/resume/*'], protocol);
+  app.on('POST', ['/introspect', '/token'], protocol);
+  app.all('/', management);
+  app.all('/account/*', management);
+  app.all('/auth/github/callback', management);
+  app.on(['GET', 'POST'], '/login', login);
+  app.post('/webhooks/github', c => {
+    const { store, webhook, now } = c.var.services;
+    return githubWebhook(c.req.raw, store, webhook, now);
+  });
   return {
     async fetch(request: Request, env: Env = {}): Promise<Response> {
-      try {
-        const url = new URL(request.url);
-        // The disabled and unavailable pages use this static stylesheet too.
-        if (url.pathname === '/assets/accounts.css' && request.method === 'GET') return response(accountStyles, 200, { 'Content-Type': 'text/css; charset=utf-8' });
-        if (env.AUTH_ENABLED !== 'true') return browserFallback(request, 503, 'disabled') ?? response('Identity service is not enabled.', 503,
-          new URL(request.url).pathname === '/token' ? { Pragma: 'no-cache' } : {});
-        const origin = env.ACCOUNT_ORIGIN ?? '';
-        check(new URL(origin).origin === origin && origin.startsWith('https://'), 503, 'service_unavailable');
-        check(url.origin === origin, 400);
-        check(env.IDENTITY && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && env.GITHUB_APP_ID &&
-          /^[1-9][0-9]*$/.test(env.GITHUB_APP_ID) && env.GITHUB_APP_ID !== '5559540' &&
-          env.OAUTH_STATE_KEY && env.FORM_KEY && env.RATE_KEY && env.GITHUB_WEBHOOK_SECRET &&
-          utf8(env.GITHUB_WEBHOOK_SECRET).length >= 32, 503, 'service_unavailable');
-        const clock = deps.now ?? (() => Math.floor(Date.now() / 1000));
-        const now = clock();
-        check(Number.isSafeInteger(now) && now >= 0 && now <= 281_474_976_710, 503, 'service_unavailable');
-        const callback = `${origin}/auth/github/callback`;
-        const provider = deps.provider ?? new GitHubProvider({ clientId: env.GITHUB_CLIENT_ID,
-          clientSecret: env.GITHUB_CLIENT_SECRET, redirectUri: callback });
-        check(provider.name === 'github', 503, 'service_unavailable');
-        const store = new Store(env.IDENTITY, env.GITHUB_ALLOWED_IDS, env.OPEN_SIGNUP === 'true');
-        const formKey = await key(env.FORM_KEY, 'HMAC');
-        const stateKey = await key(env.OAUTH_STATE_KEY, 'AES-GCM');
-
-        const administration = await people(request, env, now, formKey, deps.lookupPerson);
-        if (administration?.status === 404) return missingPage(request);
-        if (administration) return response(administration.html ? page(administration.body ?? '') : administration.body, administration.status, administration.headers, administration.html, false, administration.form);
-
-        const protocolResponse = await oidc(request, env, now);
-        if (protocolResponse) return response(protocolResponse.body === null ? null : await protocolResponse.text(), protocolResponse.status, protocolResponse.headers);
-
-        const management = await account(request, env, provider, now, formKey, stateKey, clock);
-        if (management?.status === 404) return missingPage(request);
-        if (management) return response(management.html ? page(management.body ?? '') : management.body, management.status, management.headers, management.html, false, management.form);
-
-        const signIn = await signInRoutes(request, origin, store, provider, now, formKey, stateKey, env.RATE_KEY);
-        if (signIn) return signIn;
-        if (url.pathname === '/webhooks/github' && request.method === 'POST') return await githubWebhook(request, store, env.GITHUB_WEBHOOK_SECRET, now);
-        return missingPage(request);
-      } catch (error) {
-        // Never log the request, URL, upstream error, token, code, state or cookie.
-        const path = new URL(request.url).pathname;
-        if (path === '/token' || path === '/introspect') {
-          const status = error instanceof HttpError ? error.status : error instanceof AuthError ? 400 : 503;
-          let code = 'invalid_request';
-          if (status === 401) code = 'invalid_client';
-          else if (status === 429) code = 'rate_limited';
-          else if (status >= 500) code = 'server_error';
-          else if (path === '/token' && error instanceof HttpError &&
-            (error.message === 'unsupported_grant_type' || error.message === 'invalid_grant')) code = error.message;
-          return response(JSON.stringify({ error: code }), status, {
-            'Content-Type': 'application/json',
-            ...(path === '/token' ? { Pragma: 'no-cache' } : {}),
-            ...(status === 401 ? { 'WWW-Authenticate': 'Basic realm="accounts"' } : {}),
-            ...(status === 429 ? { 'Retry-After': '60' } : {}),
-          });
-        }
-        if (error instanceof HttpError) {
-          if (request.method === 'GET' && request.headers.get('Accept')?.includes('text/html')) {
-            const html = signInProblem(new URL(request.url).pathname, error.status, error.message);
-            if (html) return response(html, error.status, {}, true);
-          }
-          return formProblem(request, path, error.status, error.message) ??
-            browserFallback(request, error.status, error.message) ?? response(error.message, error.status);
-        }
-        if (error instanceof AuthError) return formProblem(request, path, 403, error.code) ??
-          browserFallback(request, 403, 'request_refused') ?? response('request_refused', 403);
-        if (error instanceof ProviderError) return browserFallback(request, 502, 'sign_in_unavailable') ?? response('sign_in_unavailable', 502);
-        return browserFallback(request, 503, 'service_unavailable') ?? response('service_unavailable', 503);
-      }
+      try { return await app.fetch(request, env); }
+      catch (error) { return failure(request, error); }
     },
   };
+}
+
+function protocolFailure(path: string, error: unknown) {
+  const status = error instanceof HttpError ? error.status : error instanceof AuthError ? 400 : 503;
+  let code = 'invalid_request';
+  if (status === 401) code = 'invalid_client';
+  else if (status === 429) code = 'rate_limited';
+  else if (status >= 500) code = 'server_error';
+  else if (path === '/token' && error instanceof HttpError &&
+    (error.message === 'unsupported_grant_type' || error.message === 'invalid_grant')) code = error.message;
+  return response(JSON.stringify({ error: code }), status, {
+    'Content-Type': 'application/json',
+    ...(path === '/token' ? { Pragma: 'no-cache' } : {}),
+    ...(status === 401 ? { 'WWW-Authenticate': 'Basic realm="accounts"' } : {}),
+    ...(status === 429 ? { 'Retry-After': '60' } : {}),
+  });
+}
+
+function requestFailure(request: Request, path: string, error: HttpError) {
+  if (request.method === 'GET' && request.headers.get('Accept')?.includes('text/html')) {
+    const html = signInProblem(new URL(request.url).pathname, error.status, error.message);
+    if (html) return response(html, error.status, {}, true);
+  }
+  return formProblem(request, path, error.status, error.message) ??
+    browserFallback(request, error.status, error.message) ?? response(error.message, error.status);
+}
+
+function failure(request: Request, error: unknown) {
+  // Never log the request, URL, upstream error, token, code, state or cookie.
+  const path = new URL(request.url).pathname;
+  if (path === '/token' || path === '/introspect') return protocolFailure(path, error);
+  if (error instanceof HttpError) return requestFailure(request, path, error);
+  if (error instanceof AuthError) return formProblem(request, path, 403, error.code) ??
+    browserFallback(request, 403, 'request_refused') ?? response('request_refused', 403);
+  if (error instanceof ProviderError) return browserFallback(request, 502, 'sign_in_unavailable') ?? response('sign_in_unavailable', 502);
+  return browserFallback(request, 503, 'service_unavailable') ?? response('service_unavailable', 503);
 }

@@ -123,11 +123,11 @@
         },
         {
           "name": "Build first checkout",
-          "run": "cd a\nnode tools/build.mjs dist ci/build-toolchain/node_modules/typescript/bin/tsc"
+          "run": "cd a\npnpm --filter @synthetos/accounts-worker install --prod --frozen-lockfile --ignore-scripts\nnode tools/build.mjs dist ci/build-toolchain/node_modules/typescript/bin/tsc"
         },
         {
           "name": "Build second checkout",
-          "run": "cd b\nnode tools/build.mjs dist ci/build-toolchain/node_modules/typescript/bin/tsc"
+          "run": "cd b\npnpm --filter @synthetos/accounts-worker install --prod --frozen-lockfile --ignore-scripts\nnode tools/build.mjs dist ci/build-toolchain/node_modules/typescript/bin/tsc"
         },
         {
           "name": "Require byte-identical outputs",
