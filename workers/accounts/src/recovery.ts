@@ -40,6 +40,13 @@ export function browserFallback(request: Request, status: number, reason: string
     !pathname.startsWith('/account/') && !pathname.startsWith('/admin/people/') && !pathname.startsWith('/authorize/resume/')) return null;
   let body: string;
   switch (reason) {
+    case 'try_again_later': {
+      if (status !== 429 || request.method !== 'POST') return null;
+      const back = pathname === '/login' ? '<a href="/login">Sign in again</a>' :
+        pathname === '/admin/people/add' ? '<a href="/admin/people">Back to People</a>' : '<a href="/account">Your account</a>';
+      body = '<h2>Too many attempts</h2><p>Wait 10 minutes. Then try again.</p>' + back;
+      break;
+    }
     case 'disabled': body = '<h2>Sign-in is turned off.</h2>'; break;
     case 'request_refused': body = '<h2>We couldn’t complete this request.</h2><a href="/account">Your account</a>'; break;
     case 'sign_in_unavailable': body = '<h2>Sign-in is unavailable.</h2><p>Try again later.</p><a href="/login">Sign in again</a>'; break;
