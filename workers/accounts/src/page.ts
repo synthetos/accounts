@@ -4,6 +4,12 @@ export function page(content: string): string {
 }
 /** Browser-only recovery text. Never echo a callback URL, state or provider message. */
 export function signInProblem(path: string, status: number, message: string): string | null {
+  if (path === '/admin/people' && status === 403 && message === 'Access denied.') {
+    return page('<section class="signin"><h2>Access denied</h2><p>Only admins and moderators can view People. Check which account you’re signed in to.</p><a href="/account">Go to your account</a></section>');
+  }
+  if (path === '/admin/people' && status === 400 && message === 'request_refused') {
+    return page('<section class="signin"><h2>Check your search</h2><p>Enter one GitHub username or ID. Use up to 39 letters, numbers or hyphens.</p><a href="/admin/people">Back to People</a></section>');
+  }
   if (path === '/auth/github/callback' && status === 403 && message === 'This GitHub account has not been invited. Accounts are invite-only for now.') {
     return page('<section class="signin"><h2>Invitation required</h2><p>This GitHub account has not been invited. Use the GitHub account you were invited with. If you came from Run, start again there.</p><a href="/login">Try another GitHub account</a></section>');
   }
@@ -21,7 +27,19 @@ main{max-width:1420px;margin:auto;padding:32px}header{border-bottom:2px solid va
 .secondary{color:var(--muted);font-weight:400}th .secondary{display:block;font-size:13px}.badge{display:inline-block;padding:3px 9px;border:1px solid var(--line);border-radius:5px;font-size:14px;white-space:nowrap}
 label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}input,select,button{font:inherit;border:1px solid var(--line);border-radius:5px;padding:9px 11px;background:var(--panel);color:var(--ink);min-height:42px}input,select{width:100%}input::placeholder{color:var(--muted);opacity:1}button{font-size:14px;font-weight:600;cursor:pointer;border-color:var(--accent);color:var(--accent);white-space:nowrap}button:hover{background:var(--stripe)}button:disabled{opacity:.5;cursor:default}.settings button:disabled{opacity:1;color:var(--muted);background:var(--stripe);border-color:var(--line);cursor:not-allowed}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .add-form,.role-form,.search-form{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.add-form label{flex:1;min-width:150px}.role-form label:first-of-type{width:145px}.role-form label:nth-of-type(2){flex:1;min-width:175px}.search-form{margin:16px 0}.search-form label{width:320px}.search-form a{padding:9px 0}.table-scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;text-align:left}caption{text-align:left;color:var(--muted);font-size:13px;padding:12px 0}th,td{padding:14px 12px;border-bottom:1px solid var(--line);vertical-align:middle}thead{background:var(--stripe)}tbody tr:nth-child(even){background:var(--stripe)}tbody th{font-weight:600}td:last-child{overflow-wrap:anywhere}nav{font-size:14px}
-@media(max-width:720px){main{padding:16px}section{padding:14px}.role-form{min-width:310px}h2{font-size:26px}.add-form label{min-width:100%}}
+.people-nav{display:flex;flex-wrap:wrap;gap:8px 16px}.people-nav a{padding:10px 0}
+@media(max-width:960px){
+.people-table table,.people-table tbody,.people-table tr,.people-table caption{display:block}
+.people-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.people-table tr{padding:12px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.people-table tbody th,.people-table tbody td{display:block;padding:4px 0;border:0}
+.people-table th[scope=row]{font-size:16px}
+.people-table td[data-label]::before{content:attr(data-label);display:block;font-size:13px;color:var(--muted)}
+.people-table .role-form{display:grid;grid-template-columns:minmax(0,1fr);margin-top:8px}
+.people-table .role-form label{width:100%;min-width:0}
+.people-table :is(input,select),.add-form :is(input,select),.search-form input{font-size:16px}
+}
+@media(max-width:720px){main{padding:16px}section{padding:14px}h2{font-size:26px}.add-form label{min-width:100%}}
 
 .dashboard,.confirm-signout{font-size:15px;overflow-wrap:anywhere}
 .profile,.session-head,.actions,.settings li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
