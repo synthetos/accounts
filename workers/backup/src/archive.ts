@@ -1,15 +1,15 @@
 import { checksumText, verifyChecksum } from './format.ts';
 import type { Bucket } from './types.ts';
 const MAX_BYTES = 16 * 1024 * 1024;
-export async function hash(bytes: Uint8Array): Promise<string> {
+async function hash(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes).buffer);
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 }
-export async function compress(sql: string): Promise<Uint8Array> {
+async function compress(sql: string): Promise<Uint8Array> {
   if (!sql.trim() || new TextEncoder().encode(sql).length > MAX_BYTES) throw new Error('Invalid dump size');
   return new Uint8Array(await new Response(new Blob([sql]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
 }
-export async function decompress(bytes: Uint8Array): Promise<string> {
+async function decompress(bytes: Uint8Array): Promise<string> {
   const reader = new Blob([new Uint8Array(bytes).buffer]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let length = 0, text = '';

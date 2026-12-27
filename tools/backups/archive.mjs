@@ -4,8 +4,8 @@ export { archiveKey, quoteIdentifier };
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
-export const MAX_SQL_BYTES = 512 * 1024 * 1024;
-export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const MAX_SQL_BYTES = 512 * 1024 * 1024;
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 export function pack(sql) {
   if (sql.byteLength === 0 || sql.byteLength > MAX_SQL_BYTES || !sql.toString('utf8').trim()) throw new Error('Export is empty or exceeds the backup size limit');
   const bytes = gzipSync(sql, { level: 9 });

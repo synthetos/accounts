@@ -1,7 +1,7 @@
 import { checksumText } from '../../workers/backup/src/format.ts';
 import { basename } from 'node:path';
 import { archiveKey, pack, unpack, expectedCounts, checkRestored, quoteIdentifier } from './archive.mjs';
-export const TABLES_SQL = "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'";
+const TABLES_SQL = "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'";
 export async function emptyDatabase(io, database) {
   const tables = await io.query(database, TABLES_SQL + ' ORDER BY rowid DESC');
   // Whole-database teardown must remove guards before FK cascades (for example the last-admin guard).

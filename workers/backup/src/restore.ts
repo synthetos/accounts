@@ -3,7 +3,7 @@ import type { Database } from './types.ts';
 import { quoteIdentifier as ident } from './format.ts';
 import { splitSql } from './sql.ts';
 import { SCHEMA, rows } from './reads.ts';
-export async function clearScratch(db: Database): Promise<void> {
+async function clearScratch(db: Database): Promise<void> {
   const tables = rows(await db.prepare(SCHEMA).all()).filter(r => r['type'] === 'table');
   if (tables.length) await db.batch([db.prepare('PRAGMA defer_foreign_keys=ON'), ...tables.map(t => db.prepare(`DROP TABLE IF EXISTS ${ident(String(t['name']))}`))]);
   if (rows(await db.prepare(SCHEMA).all()).length) throw new Error('Scratch cleanup failed');
