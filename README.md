@@ -15,8 +15,9 @@ before someone can sign in.
   and avatar URL. Email is discarded. GitHub tokens are never stored or logged.
 - **Roles and invitations.** Four roles: `member`, `tester`, `moderator` and
   `admin`. Testers and above may connect Run to a machine (`run.connect`).
-  Admins manage people at `/admin/people`. Every role change writes an audit row
-  in the same transaction, and the last admin cannot be removed or demoted.
+  Admins and moderators can [search People](docs/ACCOUNT_MANAGEMENT.md#invitations-and-roles)
+  and filter by role. Only admins can change access. Each change writes an audit
+  row in the same transaction. The last admin must keep access.
 - **Account page.** `/account` lists active sessions across products, with the
   current one first. People can sign out one session, or every session after a
   confirmation page. Linked identities and account data are in collapsed sections.
@@ -28,8 +29,10 @@ before someone can sign in.
 - **GitHub revocation webhook.** `POST /webhooks/github` verifies the signature,
   de-duplicates deliveries and revokes sessions when someone revokes the app.
 
-Pages are server-rendered and script-free. Every form carries a token bound to
-the session, action and expiry. POSTs also check the exact Origin.
+Pages are server-rendered and script-free. Search uses GET. Forms that change
+account data use POST with an action token and an exact Origin check.
+See [browser recovery](docs/ACCOUNT_MANAGEMENT.md#browser-recovery) for expired
+forms, cancelled sign-ins and stale role changes.
 
 ## Sessions
 
@@ -64,7 +67,7 @@ corepack pnpm install --frozen-lockfile --ignore-scripts
 corepack pnpm test         # unit, policy and type-contract tests (network blocked)
 corepack pnpm typecheck
 corepack pnpm lint
-corepack pnpm check:quick  # everything CI checks, with incremental mutation testing
+corepack pnpm check:quick  # local checks and build with incremental mutation testing
 ```
 
 `pnpm test` preloads `workers/accounts/test/no-network.mjs`, so no test can reach
@@ -74,10 +77,16 @@ GitHub. Include that `--import` when running a single test file:
 node --import ./workers/accounts/test/no-network.mjs --test workers/accounts/test/sign-in.test.mjs
 ```
 
-`pnpm test:d1` runs the local workerd/D1 tests; they need a build first
-(`pnpm build`). The browser checks are described in
-[test/browser/README.md](test/browser/README.md). Full mutation testing
-(`pnpm mutation`) takes about two hours and runs nightly in CI.
+The local D1 tests use the separate pinned Wrangler toolchain. The Worker
+fixture runs the build. From the repository root, run both commands.
+
+```sh
+corepack pnpm --dir ci/deploy-toolchain install --frozen-lockfile --ignore-scripts
+corepack pnpm test:d1
+```
+
+See [browser checks](test/browser/README.md) for the separate Chromium suite.
+Full mutation testing (`pnpm mutation`) takes about two hours and runs nightly in CI.
 
 ## Configuration
 
@@ -88,14 +97,16 @@ Non-secret settings live in `workers/accounts/wrangler.json`, per environment:
 | `AUTH_ENABLED` | Must be `true`, or every route returns 503 |
 | `ACCOUNT_ORIGIN` | The exact HTTPS origin of this environment |
 | `GITHUB_APP_ID`, `GITHUB_CLIENT_ID` | The Synthetos GitHub App (5562809), shared by staging and production |
-| `GITHUB_ALLOWED_IDS` | GitHub ids that become `admin` on first sign-in. It only seeds roles. |
+| `GITHUB_ALLOWED_IDS` | GitHub IDs eligible for initial admin access. A removed role is never seeded again. |
 | `OPEN_SIGNUP` | `false`: invite-only. `true` would let anyone sign in as `member`. |
 | `IDENTITY` | The D1 database binding |
 
 Secrets are set by the protected `staging-secrets` and `production-secrets`
 workflows, never by hand: `GITHUB_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`,
-`OAUTH_STATE_KEY`, `FORM_KEY`, `RATE_KEY` and `ID_TOKEN_PRIVATE_JWK`. Without
-them the Worker fails closed with 503. No secret belongs in this repository.
+`OAUTH_STATE_KEY`, `FORM_KEY`, `RATE_KEY` and `ID_TOKEN_PRIVATE_JWK`.
+The Worker checks the app and session secrets before routing requests.
+ID token signing and JWKS publication also require the signing key.
+Keep secret values out of this repository.
 
 ## Release
 
