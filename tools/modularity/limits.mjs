@@ -21,10 +21,10 @@ function identities(source) {
   const spans = [];
   function visit(node, prefix, counts) {
     if (ts.isFunctionLike(node) && node.body) {
-      const name = label(node, source);
+      const name = prefix + '/' + label(node, source);
       const index = (counts.get(name) ?? 0) + 1;
       counts.set(name, index);
-      prefix += '/' + name + '#' + index;
+      prefix = name + '#' + index;
       spans.push({ start: node.getStart(source), end: node.end, prefix });
       counts = new Map();
     }
@@ -76,16 +76,37 @@ export function compare(previous, current) {
 }
 
 function git(...args) {
-  return execFileSync('git', args, { encoding: 'utf8' }).trim();
+  return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
-export function history(current) {
-  if (git('rev-parse', '--is-shallow-repository') !== 'false') throw new Error('Lint requires full Git history.');
-  let previous;
-  for (const sha of git('log', '--first-parent', '--reverse', '--format=%H', '--', path).split('\n').filter(Boolean)) {
-    const snapshot = JSON.parse(git('show', sha + ':' + path));
-    if (previous) compare(previous, snapshot);
-    previous = snapshot;
+function checkCheckout() {
+  let shallow;
+  try {
+    shallow = git('rev-parse', '--is-shallow-repository');
+  } catch {
+    throw new Error('Lint requires a full Git checkout.');
   }
-  if (previous) compare(previous, current);
+  if (shallow !== 'false') throw new Error('Lint requires full Git history.');
+}
+
+// Keep the lowest committed allowance. A temporary raise cannot increase it,
+// and reverting that raise leaves the branch usable. Removal is permanent.
+export function history(current) {
+  checkCheckout();
+  const commits = git('log', '--first-parent', '--reverse', '--format=%H', '--', path);
+  let floor;
+  for (const sha of commits.split('\n').filter(Boolean)) {
+    const snapshot = JSON.parse(git('show', sha + ':' + path));
+    if (!floor) {
+      floor = snapshot;
+      continue;
+    }
+    for (const name of Object.keys(floor)) {
+      if (!Object.hasOwn(snapshot, name)) delete floor[name];
+      else if (Number.isSafeInteger(snapshot[name]) && snapshot[name] > 0) {
+        floor[name] = Math.min(floor[name], snapshot[name]);
+      }
+    }
+  }
+  if (floor) compare(floor, current);
 }
