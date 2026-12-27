@@ -1,14 +1,17 @@
-import { test } from 'node:test';
+import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { realpathSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-test('the shipped root module serves the public routes and fails closed', async () => {
-  const artifact = process.env.ACCOUNTS_ARTIFACT_DIR;
+const artifact = process.env.ACCOUNTS_ARTIFACT_DIR;
+const root = resolve(artifact ?? 'dist');
+before(() => {
   if (!artifact) execFileSync(process.execPath, ['tools/build.mjs']);
-  const root = resolve(artifact ?? 'dist');
+});
+
+test('the shipped root module serves the public routes and fails closed', async () => {
   const load = createRequire(realpathSync('ci/deploy-toolchain/node_modules/wrangler/package.json'));
   const { Miniflare, convertV4MiniflareOptions } = load('miniflare');
   const origin = 'https://accounts.example.test';
@@ -41,4 +44,32 @@ test('the shipped root module serves the public routes and fails closed', async 
     assert.equal(page.status, 200);
     assert.match(await page.text(), /<form/);
   } finally { await mf.dispose(); }
+});
+
+async function checkUpload(dir, config, entry, flags = []) {
+  const output = resolve(dir, 'upload.bin');
+  execFileSync(process.execPath, [
+    'ci/deploy-toolchain/node_modules/wrangler/bin/wrangler.js', 'deploy', '--dry-run', '--no-bundle',
+    '--config', resolve(dir, 'payload', config), '--outfile', output, ...flags,
+  ], { env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
+  const data = readFileSync(output);
+  const boundary = data.subarray(2, data.indexOf('\r\n')).toString();
+  const upload = await new Response(data, {
+    headers: { 'Content-Type': 'multipart/form-data; boundary=' + boundary },
+  }).formData();
+  assert.deepEqual([...upload.keys()].sort(), ['index.js', 'metadata']);
+  assert.equal(JSON.parse(upload.get('metadata')).main_module, 'index.js');
+  assert.deepEqual(Buffer.from(await upload.get('index.js').arrayBuffer()), readFileSync(resolve(root, entry)));
+}
+
+test('Wrangler uploads exactly the selected bundle in each environment', async t => {
+  const dir = mkdtempSync(resolve('.upload-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const payload = resolve(dir, 'payload');
+  cpSync(root, payload, { recursive: true });
+  for (const env of ['production', 'staging']) {
+    await checkUpload(dir, 'wrangler.json', 'index.js', ['--env', env === 'staging' ? env : '']);
+    copyFileSync('workers/backup/wrangler.' + env + '.json', resolve(payload, 'backup-wrangler.json'));
+    await checkUpload(dir, 'backup-wrangler.json', 'workers/backup/src/index.js');
+  }
 });

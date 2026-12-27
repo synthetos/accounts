@@ -20,12 +20,13 @@ test('unconfigured Worker exposes no login endpoint or cacheable authenticated c
   assert.match(response.headers.get('Permissions-Policy'), /serial=\(\)/);
 });
 
-test('release configuration includes only compiled module rules and no custom build commands', () => {
+test('release configuration uploads one bundled entry without custom build commands', () => {
   const config = JSON.parse(readFileSync('workers/accounts/wrangler.json', 'utf8'));
   assert.equal(config.main, 'index.js');
-  assert.equal(config.base_dir, '.');
-  assert.equal(config.find_additional_modules, true);
+  assert.equal(config.find_additional_modules, false);
   for (const scope of [config, ...Object.values(config.env ?? {})]) {
+    assert.equal(scope.rules, undefined);
+    assert.notEqual(scope.find_additional_modules, true);
     assert.equal(scope.build, undefined, '--no-bundle does not suppress custom build commands');
     assert.equal(scope.workers_dev, false);
     assert.equal(scope.preview_urls, false);

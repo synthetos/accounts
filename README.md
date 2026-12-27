@@ -55,7 +55,7 @@ D1 stores only token hashes. Cookies are host-only, Secure and HttpOnly.
 | `clients` | Relying-party registrations per environment (Run's exact callback) |
 | `tools` | Build, deploy preflight, secret provisioning, backups and policy checks |
 | `test` | Local D1/workerd tests and the real-Chromium browser checks |
-| `ci` | Separately pinned build (TypeScript only) and deploy (Wrangler only) toolchains |
+| `ci` | Separately pinned build (TypeScript and esbuild) and deploy (Wrangler only) toolchains |
 | `docs` | Contracts and operations runbooks (below) |
 
 ## Develop and test
