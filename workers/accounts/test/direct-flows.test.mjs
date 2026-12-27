@@ -56,7 +56,7 @@ test('People keeps the lookahead row at the start of the next filtered page', as
 
 test('only login forms permit GitHub navigation and all forms preserve same-origin referrals', () => {
   for (const login of [true, false]) {
-    const { headers } = response('form', 200, {}, true, login, true);
+    const { headers } = response('form', 200, {}, { html: true, loginForm: login, formHtml: true });
     assert.equal(headers.get('referrer-policy'), 'same-origin');
     assert.equal(headers.get('cache-control'), 'no-store');
     assert.equal(headers.get('content-security-policy').split('; ').at(-1),

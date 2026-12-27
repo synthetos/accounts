@@ -84,7 +84,7 @@ type Accounts = Context<Bindings>;
 function render(request: Request, result: AccountResponse | null) {
   if (!result || result.status === 404) return missingPage(request);
   return response(result.html ? page(result.body ?? '') : result.body, result.status,
-    result.headers, result.html, false, result.form);
+    result.headers, { html: result.html, formHtml: result.form });
 }
 
 async function protocol(c: Accounts) {
@@ -165,7 +165,7 @@ function protocolFailure(path: string, error: unknown) {
 function requestFailure(request: Request, path: string, error: HttpError) {
   if (request.method === 'GET' && request.headers.get('Accept')?.includes('text/html')) {
     const html = signInProblem(new URL(request.url).pathname, error.status, error.message);
-    if (html) return response(html, error.status, {}, true);
+    if (html) return response(html, error.status, {}, { html: true });
   }
   return formProblem(request, path, error.status, error.message) ??
     browserFallback(request, error.status, error.message) ?? response(error.message, error.status);

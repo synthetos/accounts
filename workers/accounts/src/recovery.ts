@@ -6,7 +6,7 @@ function browser(request: Request): boolean {
 }
 
 function problem(status: number, ...content: Parameters<typeof notice>) {
-  return response(notice(...content), status, {}, true);
+  return response(notice(...content), status, {}, { html: true });
 }
 
 export function missingPage(request: Request): Response {

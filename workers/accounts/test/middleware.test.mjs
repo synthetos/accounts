@@ -80,3 +80,17 @@ test('cross-origin submissions fail before using a form rate bucket', async t =>
   assert.equal((await f.start(undefined, { Origin: origin })).response.status, 303);
   assert.equal(rate.mock.callCount(), 1);
 });
+
+test('a route outside the response helper still receives restrictive defaults', async () => {
+  const { Hono } = await import('hono');
+  const { responseHeaders } = await import('../src/middleware/headers.ts');
+  const app = new Hono();
+  app.use(responseHeaders);
+  app.get('/', () => new Response('ok', { headers: { 'Cache-Control': 'public' } }));
+  for (const path of ['/', '/missing']) {
+    const { headers } = await app.request(path);
+    assert.equal(headers.get('cache-control'), 'no-store');
+    assert.equal(headers.get('referrer-policy'), 'no-referrer');
+    assert.match(headers.get('content-security-policy'), /form-action 'self'$/);
+  }
+});

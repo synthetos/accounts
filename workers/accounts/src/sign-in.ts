@@ -58,13 +58,13 @@ async function showLogin(request: Request, url: URL, options: SignInOptions): Pr
   const flow = await continuation(request, returnTo, store, now);
   if (url.searchParams.has('retry')) {
     const restart = await restartIfExpired(returnTo, flow, store);
-    if (restart) return response(page(restart), 400, {}, true);
+    if (restart) return response(page(restart), 400, {}, { html: true });
   }
   const nonce = randomToken();
   const csrf = await createFormToken(formKey, nonce, `login:${returnTo}`, now);
   const heading = await runCue(flow, origin, stateKey) || 'Sign in to Synthetos';
   return response(page(loginForm(heading, store.openSignup, csrf, returnTo)),
-    200, { 'Set-Cookie': hostCookie(PREAUTH, nonce, { sameSite: 'Lax', maxAge: 600 }) }, true, true);
+    200, { 'Set-Cookie': hostCookie(PREAUTH, nonce, { sameSite: 'Lax', maxAge: 600 }) }, { html: true, loginForm: true });
 }
 
 async function startLogin(request: Request, callback: string, options: SignInOptions): Promise<Response> {
@@ -100,7 +100,7 @@ async function finishLogin(request: Request, url: URL, callback: string, options
     const restart = await restartIfExpired(path, await continuation(request, path, store, now), store);
     const retry = path === '/' ? '/login' : '/login?retry=1&return_to=' + encodeURIComponent(path);
     return response(page(restart ?? cancelledSignIn(retry)), 400,
-      { 'Set-Cookie': clearHostCookie(PREAUTH, 'Lax') }, true);
+      { 'Set-Cookie': clearHostCookie(PREAUTH, 'Lax') }, { html: true });
   }
   const verifier = await unseal(flow.pkce_verifier_enc, stateKey, `${origin}|${stateHash}|${nonceHash}`);
   // Credential exists only during these calls; only allowlisted profile fields reach storage.
