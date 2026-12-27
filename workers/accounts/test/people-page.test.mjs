@@ -4,14 +4,14 @@ import { peoplePage } from '../src/people-page.ts';
 
 const person = { id: 'usr_example', revision: '1', githubId: '123', login: 'alice', name: 'Alice', role: 'tester' };
 const event = { actor: 'admin', login: 'alice', githubId: '123', oldRole: 'member', newRole: 'tester', reason: 'Bench access', at: 1_700_000_000 };
-const page = (csrf = 'form-token') => peoplePage([person], [event], '', csrf);
+const page = (csrf = 'form-token') => peoplePage([person], [event], '', { csrf });
 const options = (html) => [...html.matchAll(/<option value="([^"]+)"( selected)?>([^<]*)<\/option>/g)]
   .map(([, value, selected, label]) => ({ value, selected: !!selected, label }));
 const roles = ['member', 'tester', 'moderator', 'admin'];
 
 for (const selected of [...roles, null]) {
   test(`role editor selects only ${selected ?? 'no role'}`, () => {
-    const html = peoplePage([{ ...person, role: selected }], [], '', 'csrf');
+    const html = peoplePage([{ ...person, role: selected }], [], '', { csrf: 'csrf' });
     const editor = html.match(/<select name="role" aria-label="Role for @alice" required>([\s\S]*?)<\/select>/)?.[1] ?? '';
     assert.deepEqual(options(editor), [
       ...roles.map(value => ({ value, label: value, selected: value === selected })),
@@ -32,7 +32,7 @@ test('role selects contain only option elements without stray text', () => {
 
 test('multi-person and multi-event table bodies contain only rows', () => {
   const html = peoplePage([person, { ...person, githubId: '456', login: 'bob' }],
-    [event, { ...event, login: 'bob', githubId: '456' }], '', null);
+    [event, { ...event, login: 'bob', githubId: '456' }], '', { csrf: null });
   const bodies = [...html.matchAll(/<tbody>([\s\S]*?)<\/tbody>/g)];
   assert.deepEqual(bodies.map(([, body]) => body.replace(/<tr>[\s\S]*?<\/tr>/g, '')), ['', '']);
 });
@@ -62,12 +62,12 @@ test('administrator table names its action column', () => {
 
 for (const [csrf, columns] of [[null, 3], ['token', 4]]) {
   test(`empty people table spans ${columns} columns`, () => {
-    assert.ok(peoplePage([], [], '', csrf).includes(`<tbody><tr><td colspan="${columns}">No people found.</td></tr></tbody>`));
+    assert.ok(peoplePage([], [], '', { csrf }).includes(`<tbody><tr><td colspan="${columns}">No people found.</td></tr></tbody>`));
   });
 }
 
 test('an empty role audit explains that no changes were recorded', () => {
-  assert.match(peoplePage([], [], '', null), /<tbody><tr><td colspan="5">No changes recorded\.<\/td><\/tr><\/tbody>/);
+  assert.match(peoplePage([], [], '', { csrf: null }), /<tbody><tr><td colspan="5">No changes recorded\.<\/td><\/tr><\/tbody>/);
 });
 
 test('a populated audit omits the empty-audit message', () => {
@@ -80,7 +80,7 @@ test('a populated people table omits the empty-people message', () => {
 
 for (const [role, expected] of [[null, 'No access'], ['tester', 'tester']]) {
   test(`person badge renders ${expected}`, () => {
-    assert.ok(peoplePage([{ ...person, role }], [], '', null).includes(`<span class="badge">${expected}</span>`));
+    assert.ok(peoplePage([{ ...person, role }], [], '', { csrf: null }).includes(`<span class="badge">${expected}</span>`));
   });
 }
 
@@ -90,31 +90,31 @@ test('audit timestamps are formatted as UTC seconds with readable date and time'
 
 for (const [oldRole, newRole, expected] of [[null, 'member', 'No access → member'], ['tester', null, 'tester → No access']]) {
   test(`audit describes ${expected}`, () => {
-    assert.ok(peoplePage([], [{ ...event, oldRole, newRole }], '', null).includes(`<td data-label="Change">${expected}</td>`));
+    assert.ok(peoplePage([], [{ ...event, oldRole, newRole }], '', { csrf: null }).includes(`<td data-label="Change">${expected}</td>`));
   });
 }
 
 for (const [actor, expected] of [[null, 'System'], ['boss<', '@boss&lt;']]) {
   test(`audit attributes a ${actor === null ? 'system' : 'human'} change`, () => {
-    assert.ok(peoplePage([], [{ ...event, actor }], '', null).includes(`<td data-label="Changed by">${expected}</td><td data-label="Reason">Bench access</td>`));
+    assert.ok(peoplePage([], [{ ...event, actor }], '', { csrf: null }).includes(`<td data-label="Changed by">${expected}</td><td data-label="Reason">Bench access</td>`));
   });
 }
 
 for (const search of ['', 'alice']) {
   test(`audit caption describes ${search ? 'filtered' : 'all'} changes`, () => {
-    assert.ok(peoplePage([], [], search, null).includes(`<caption>Latest 100${search ? ' matching' : ''} changes (UTC).</caption>`));
+    assert.ok(peoplePage([], [], search, { csrf: null }).includes(`<caption>Latest 100${search ? ' matching' : ''} changes (UTC).</caption>`));
   });
 }
 
 test('search and CSRF values stay escaped inside their input attributes', () => {
-  const html = peoplePage([], [], '\"><script>', '\"><script>');
+  const html = peoplePage([], [], '\"><script>', { csrf: '\"><script>' });
   assert.deepEqual([...html.matchAll(/name="(q|csrf)"[^>]*value="([^"]*)"/g)].map(([, name, value]) => [name, value]),
     [['csrf', '&quot;&gt;&lt;script&gt;'], ['q', '&quot;&gt;&lt;script&gt;']]);
 });
 
 test('empty searches keep the query and a way back to the full list for both roles', () => {
   for (const [token, columns] of [[null, 3], ['form-token', 4]]) {
-    const html = peoplePage([], [], 'no-match', token);
+    const html = peoplePage([], [], 'no-match', { csrf: token });
     assert.match(html, /name="q"[^>]*value="no-match"/);
     assert.match(html, /href="\/admin\/people">Clear<\/a>/);
     assert.ok(html.includes(`<td colspan="${columns}">No people found.</td>`));
@@ -128,7 +128,7 @@ test('a moderator can distinguish a system grant from removal by an admin withou
   const html = peoplePage([{ ...person, role: null }], [
     { ...event, oldRole: 'tester', newRole: null },
     { ...event, actor: null, oldRole: null },
-  ], '', null);
+  ], '', { csrf: null });
   assert.match(html, /tester → No access.*?@admin/s);
   assert.match(html, /No access → tester.*?System/s);
   assert.doesNotMatch(html, /method="post"|name="csrf"|Change access/);

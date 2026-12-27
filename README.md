@@ -145,3 +145,4 @@ The ordered go-live steps for Accounts and Run together are in Run's
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
+Bundled third-party code (Hono, MIT) is listed in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).

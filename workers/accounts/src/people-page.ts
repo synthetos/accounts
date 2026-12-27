@@ -111,7 +111,7 @@ function history(audit: RoleAudit[], search: string) {
 }
 
 export function peoplePage(people: Person[], audit: RoleAudit[], search: string,
-  ...[csrf, filter = { role: '', page: 1 }]: [csrf: string | null, filter?: PeopleFilter]): string {
+  { csrf, filter = { role: '', page: 1 } }: { csrf: string | null, filter?: PeopleFilter }): string {
   const content = h(Fragment, null,
     h('nav', { class: 'people-nav' }, h('a', { href: '/account' }, '← Your account'),
       h('a', { href: '#search' }, 'Search people'), h('a', { href: '#audit' }, 'Role history')),
