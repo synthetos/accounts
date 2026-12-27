@@ -9,6 +9,11 @@ import { check, readBody, single } from './security.ts';
 import { githubPerson } from './github-person.ts';
 import { peoplePage } from './people-page.ts';
 
+// A UTF-16 unit can take nine bytes after UTF-8 percent encoding.
+// Keep a separate allowance for the form token and the other bounded fields.
+const REASON_LIMIT = 500;
+const PEOPLE_FORM_BYTES = 9 * REASON_LIMIT + 512;
+
 export async function people(request: Request, env: Env, now: number, formKey: CryptoKey,
   lookup: (login: string) => Promise<ProviderProfile> = githubPerson): Promise<AccountResponse | null> {
   const url = new URL(request.url);
@@ -34,14 +39,14 @@ export async function people(request: Request, env: Env, now: number, formKey: C
   check(session.role === 'admin', 403, 'Access denied.');
   if (request.method !== 'POST' || !['/admin/people/add', '/admin/people/change'].includes(url.pathname)) return { status: 404, body: 'Not found.' };
   const add = url.pathname.endsWith('/add');
-  const body = new URLSearchParams(await readBody(request, 4096));
+  const body = new URLSearchParams(await readBody(request, PEOPLE_FORM_BYTES));
   const allowed = ['csrf', 'role', 'reason', ...(add ? ['login'] : ['github_id', 'revision'])];
   for (const name of body.keys()) check(allowed.includes(name) && body.getAll(name).length === 1);
   await assertFormMutation(request, env.ACCOUNT_ORIGIN, formKey, session.id, 'people', single(body, 'csrf'), now);
   const value = single(body, 'role');
   check(isRole(value) || (!add && value === 'remove'));
   const role = isRole(value) ? value : null;
-  const reason = single(body, 'reason').trim(); check(reason.length > 0 && reason.length <= 500 && !/[\x00-\x1f\x7f]/.test(reason));
+  const reason = single(body, 'reason').trim(); check(reason.length > 0 && reason.length <= REASON_LIMIT && !/[\x00-\x1f\x7f]/.test(reason));
   let target: string; let profile: ProviderProfile | undefined;
   if (add) {
     const login = single(body, 'login').replace(/^@/, ''); check(/^[a-zA-Z0-9-]{1,39}$/.test(login));
