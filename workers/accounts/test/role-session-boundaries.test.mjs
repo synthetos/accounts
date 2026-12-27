@@ -6,8 +6,7 @@ import { setup } from './oidc-fixture.mjs';
 test('provisioning two people creates distinct immutable identity records', async () => {
   const f = await adminFixture(); try {
     for (const subject of ['45678', '56789']) {
-      await f.roles.change(f.hash, subject, 'member', 'New person', f.now,
-        { subject, login: `person-${subject}`, displayName: `Person ${subject}`, avatarUrl: null });
+      await f.roles.change(f.hash, { target: subject, role: 'member', reason: 'New person', now: f.now, source: { subject, login: `person-${subject}`, displayName: `Person ${subject}`, avatarUrl: null } });
     }
     assert.deepEqual(f.db.prepare("SELECT provider_subject FROM identities WHERE provider_subject != '12345' ORDER BY provider_subject").all()
       .map(row => row.provider_subject), ['45678', '56789']);

@@ -2,7 +2,7 @@ import { createFormToken, hashToken, readHostCookie } from '../../../packages/au
 import type { ProviderProfile } from '../../../packages/idp/src/index.ts';
 import type { Env, Guards } from './app.ts';
 import type { AccountResponse } from './account.ts';
-import { Store } from './store.ts';
+import { Store, type AccountSession } from './store.ts';
 import { RoleStore } from './role-store.ts';
 import { isRole } from './roles.ts';
 import { check, single } from './security.ts';
@@ -39,22 +39,39 @@ export async function people(request: Request, env: Env, { now, formKey, guards 
   check(session && hash && (session.role === 'admin' || session.role === 'moderator'), 403, 'Access denied.');
   const store = new RoleStore(env.IDENTITY);
   if (url.pathname === '/admin/people' && request.method === 'GET') {
-    const { search, filter } = directoryFilter(url);
-    const receipt = savedChange(url);
-    const rows = await store.people(search, filter);
-    if (!rows.length && filter.page > 1) {
-      // A role change can empty the last page. Bound stale bookmarks to one redirect.
-      const previous = { ...filter, page: filter.page - 1 };
-      if (previous.page > 1 && !(await store.people(search, previous)).length) previous.page = 1;
-      return { status: 303, body: null, headers: { Location: directoryLocation(peopleQuery(search, previous), receipt) } };
-    }
-    const csrf = session.role === 'admin' ? await createFormToken(formKey, session.id, 'people', now) : null;
-    const saved = receipt !== null && await store.confirmsChange(receipt, session.user_id, now);
-    return { status: 200, html: true, form: true,
-      body: peoplePage(rows, await store.audit(search), search, { csrf, filter, saved }) };
+    return directory(url, store, session, { now, formKey });
   }
   check(session.role === 'admin', 403, 'Access denied.');
   if (request.method !== 'POST' || !['/admin/people/add', '/admin/people/change'].includes(url.pathname)) return { status: 404, body: 'Not found.' };
+  return save(url, store, { hash, session, now, guards }, lookup);
+}
+
+async function directory(url: URL, store: RoleStore, session: AccountSession,
+  { now, formKey }: Pick<PeopleOptions, 'now' | 'formKey'>): Promise<AccountResponse> {
+  const { search, filter } = directoryFilter(url);
+  const receipt = savedChange(url);
+  const rows = await store.people(search, filter);
+  if (!rows.length && filter.page > 1) {
+    // A role change can empty the last page. Bound stale bookmarks to one redirect.
+    const previous = { ...filter, page: filter.page - 1 };
+    if (previous.page > 1 && !(await store.people(search, previous)).length) previous.page = 1;
+    return { status: 303, body: null, headers: { Location: directoryLocation(peopleQuery(search, previous), receipt) } };
+  }
+  const csrf = session.role === 'admin' ? await createFormToken(formKey, session.id, 'people', now) : null;
+  const saved = receipt !== null && await store.confirmsChange(receipt, session.user_id, now);
+  return { status: 200, html: true, form: true,
+    body: peoplePage(rows, await store.audit(search), search, { csrf, filter, saved }) };
+}
+
+interface ChangeContext {
+  hash: string;
+  session: AccountSession;
+  now: number;
+  guards: Guards;
+}
+
+async function save(url: URL, store: RoleStore, { hash, session, now, guards }: ChangeContext,
+  lookup: (login: string) => Promise<ProviderProfile>): Promise<AccountResponse> {
   const add = url.pathname.endsWith('/add');
   const body = new URLSearchParams(await guards.body('people'));
   const allowed = ['csrf', 'role', 'reason', ...(add ? ['login'] : ['github_id', 'revision'])];
@@ -73,7 +90,7 @@ export async function people(request: Request, env: Env, { now, formKey, guards 
     profile = await lookup(login); target = profile.subject;
   } else { target = single(body, 'github_id'); }
   check(/^[1-9][0-9]{0,15}$/.test(target) && Number.isSafeInteger(Number(target)));
-  const receipt = await store.change(hash, target, role, reason, now, profile ?? single(body, 'revision'));
+  const receipt = await store.change(hash, { target, role, reason, now, source: profile ?? single(body, 'revision') });
   return { status: 303, body: null, headers: { Location: directoryLocation(query, receipt) } };
 }
 

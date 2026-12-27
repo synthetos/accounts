@@ -15,6 +15,14 @@ const ADMIN = `EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id JO
   WHERE s.token_hash=? AND s.client='accounts' AND s.revoked_at IS NULL AND s.idle_expires_at>?
   AND s.abs_expires_at>? AND u.status='active' AND r.role='admin')`;
 
+interface RoleChange {
+  target: string;
+  role: Role | null;
+  reason: string;
+  now: number;
+  source: ProviderProfile | string;
+}
+
 export class RoleStore extends PrimaryStore {
   async people(search: string, { role, page }: PeopleFilter = { role: '', page: 1 }): Promise<Person[]> {
     // Use an inner join for a specific role so SQLite can start at roles_by_role.
@@ -45,7 +53,7 @@ export class RoleStore extends PrimaryStore {
     return row?.saved === 1;
   }
 
-  async change(hash: string, target: string, role: Role | null, reason: string, now: number, source: ProviderProfile | string): Promise<string> {
+  async change(hash: string, { target, role, reason, now, source }: RoleChange): Promise<string> {
     const profile = typeof source === 'string' ? null : source;
     const revision = typeof source === 'string' ? source : null;
     const audit = `rol_${randomToken()}`;
