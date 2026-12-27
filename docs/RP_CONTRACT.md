@@ -1,4 +1,4 @@
-# Relying-party contract (A1-04)
+# Relying-party contract
 
 This is a restricted first-party authorization-code profile, following
 [OIDC Core's code flow](https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowAuth)
@@ -10,7 +10,7 @@ and prompt modes other than `none` are refused. There is no UserInfo endpoint.
 
 ## Registration and browser handoff
 
-Register each client in `oauth_clients` through reviewed configuration (A1-07: run is registered by
+Register each client in `oauth_clients` through reviewed configuration (Run is registered by
 `clients/staging.sql` and `clients/production.sql`, applied by the matching deploy job, each with only its
 own environment's callback). Redirects
 must be exact HTTPS strings with no credentials or fragments; no prefix, wildcard,
@@ -63,18 +63,19 @@ particular caller Worker identity.
 
 `exchangeCode(code, verifier, {redirectUri, deviceRecordId, sharedComputer?})`
 returns `{sessionToken, idToken, expiresIn, session}`. Context comes from the trusted
-run Worker, never an unchecked browser object. Before setting `__Host-run_sid`, run
-must create/check the device row against `session.sub`; on failure it must revoke
-the new session and refuse sign-in. Cookie creation is the final success step,
-never the default: the A1-06 handoff wrapper must exchange, bind, and only then
-construct the Set-Cookie response; its failure branch must revoke the new session.
-A1-06 must inject a device-bind failure and assert both revocation and absence of
-Set-Cookie. That test belongs to run, whose files are not changed here.
-The cross-database device association cannot
-be enforced with an identity-D1 foreign key.
+run Worker, never an unchecked browser object. Run creates a provisional
+device row before exchange. It must bind that row to `session.sub` before
+issuing `__Host-run_sid`. If binding fails, Run refuses sign-in and must
+revoke the new session. Revocation and device cleanup are best effort.
+See `workers/run/src/authCallback.ts` and `workers/run/test/auth.test.ts`
+in the Run repository. Separate D1 databases prevent a foreign key
+between the device and identity records.
 
-The cookie is host-only, Secure, HttpOnly, Path=/ and SameSite=Strict. Normal run
-sessions have 12-hour idle and 7-day absolute limits. Shared-computer sessions have
+The contract specifies a host-only, Secure, HttpOnly cookie with Path=/
+and SameSite=Strict. **Open policy difference:** Run currently sets
+SameSite=Lax on `__Host-run_sid` for top-level navigation
+(`workers/run/src/authCookies.ts`). The owner needs to reconcile the two.
+Normal Run sessions have 12-hour idle and 7-day absolute limits. Shared-computer sessions have
 one-hour idle and the same absolute limit; run must omit cookie Max-Age for them.
 Do not extend the cookie beyond the returned absolute expiry.
 
@@ -86,13 +87,13 @@ Every user-affecting RPC accepts a session token and derives the user from it:
   capped at absolute expiry. Do not cache this result across API requests.
 - `revokeSession(token)` revokes that session only.
 - `revokeAll(token)` revokes this user's **run** sessions only. Global account
-  management belongs to the accounts UI in A1-05.
+  management belongs to the [account page](ACCOUNT_MANAGEMENT.md).
 - `listSessions(token)` lists up to 100 newest active run sessions for that user,
   with session IDs and coarse metadata, never bearer hashes or tokens.
 - `requestDeletion(token)` requires a server-written `step_up_at` strictly within
   ten minutes and not in the future. Ordinary recent sign-in is insufficient.
   It atomically marks the user deleting, revokes all clients' sessions, queues all
-  registered products and audits the request. A1-05 supplies the same-subject
+  registered products and audits the request. Accounts supplies the same-subject
   step-up writer and management UI. An RP session gets this marker only from a
   new code exchange after verification; ordinary sign-in does not set it. Product fan-out/retries/finalization are still future work.
 
@@ -112,6 +113,11 @@ client authentication. The run binding client cannot use this public endpoint.
 The response contains `access_token` (opaque client session), `token_type=Bearer`,
 `expires_in`, `id_token` and `scope=openid`. Current confidential session defaults
 are 12-hour idle / 7-day absolute.
+
+Token responses include `Pragma: no-cache`. Failed client authentication
+returns 401 `invalid_client`. For an authenticated client, a missing required
+field returns 400 `invalid_request`, an unsupported grant returns
+`unsupported_grant_type` and an expired or consumed code returns `invalid_grant`.
 
 `POST /introspect` implements the restricted [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662)
 backchannel with the same Basic authentication, form media type and no-Origin rule.
@@ -205,16 +211,18 @@ app ID and refuses the forum app `5559540`. The owner retains the client secret,
 webhook secret and PKCS#8 app private key outside repositories; the current
 user-authorization adapter does not require that private key.
 
-Staging uses the Synthetos GitHub App (5562809) with its added staging callback and the same client
-credentials (owner decision OD-37 in run); the webhook and the other Worker secrets stay per environment. Cloudflare bindings/routes, owner-approved beta IDs and live
-sign-in/revocation verification remain A1-07 setup work. Recording this app does
-not enable authentication or authorize deployment.
+Staging and production use the same GitHub App with separate callbacks.
+Use the protected client secret for each environment. The production
+webhook secret must match the app. See [production provisioning](production-provisioning.md).
 
-## Release gates still pending
+Both hosts and D1 bindings are configured in `workers/accounts/wrangler.json`.
+Check the deployed routes, client registration, [roles](ACCOUNT_MANAGEMENT.md#invitations-and-roles),
+sign-in and revocation in each environment. A configured host alone cannot
+confirm those checks.
 
-A1-05 is independently accepted. Accounts provides the Chromium CI gate, D37
-admission and confidential-RP introspection. Expanded mutation validation is tracked
-in the root README. Remaining integration includes scheduled bounded retention,
-product deletion delivery, signed RP notices and forumbot cache/write-path introspection tests.
-A1-06 must keep identity outside machine/protocol/safety and never gate stop paths.
-Nothing here authorizes pushing, deploying, provisioning or editing the run repo.
+## Integration limits
+
+Accounts supports confidential-client introspection. Signed notices and
+product deletion delivery remain outstanding. Verify each consumer's cache
+and write behavior separately. Run must keep identity checks outside the
+machine, protocol and safety paths. Stop must remain available.

@@ -1,4 +1,4 @@
-# Account management (A1-05)
+# Account management
 
 `GET /account` (also `/`) renders the profile, linked identities and up to 100
 active sessions across all products. The current session appears first, followed
@@ -74,16 +74,26 @@ page explicitly says these features are unavailable and their buttons are disabl
 session/form/step-up gate; only then do they return 501 without mutating data.
 A2-08 must replace that final refusal with the complete reviewed workflow.
 The existing RPC deletion admission queues product jobs; it must not be wired to
-an incomplete public deletion UX. Security audits survive deletion for one year;
-GitHub posts remain on GitHub.
+an incomplete public deletion UX. The intended security audit retention is one year.
+The current account UI cannot complete deletion or remove GitHub posts.
 
-## Remaining release gates
+## Invitations and roles
 
-A1-06 still owns run's device-bind-before-cookie handoff and AuthGate integration.
-The accounts release work adds the browser CI gate, broader mutation scope at
-the unchanged 90% threshold, D37 allowlist and confidential-RP introspection.
-Scheduled retention and required product-side revocation integration remain.
-Once a transactional email sender is selected, add security notifications for
-new-device sign-in, identity linking/unlinking and sign-out everywhere. No sender
-is configured here; do not claim that these notifications are being sent. No production resource, GitHub App, secret or deployment is created
-by this implementation.
+Both environments set `OPEN_SIGNUP=false`. The GitHub ID list bootstraps
+an admin only when there is no role history. Removing access prevents a
+later sign-in from bootstrapping that person again.
+
+Admins and moderators can inspect people and role history at `/admin/people`.
+Only admins can invite by GitHub login, change a role or remove access.
+Give a reason for each change. Use the existing row for someone who already
+has access. If the row changed, refresh and review it before trying again.
+The last admin cannot be removed or demoted.
+
+Members have no serial capability. Testers, moderators and admins have
+`run.connect`. See [Run binding](RP_CONTRACT.md#run-binding) for session
+checks and the [production checklist](production-provisioning.md) for setup.
+
+## Operational limits
+
+Scheduled audit cleanup and transactional security emails are outstanding.
+Do not rely on email alerts for new devices, identity changes or sign-out.
