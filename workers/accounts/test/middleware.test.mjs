@@ -109,11 +109,16 @@ for (const length of [42, 44]) {
     assert.equal(peek.mock.callCount(), 0);
 
     // The management callback normally rejects these requests before sign-in sees them.
-    const request = new Request(origin + '/auth/github/callback?state=' + state + '&code=fixture-code',
+    const callback = origin + '/auth/github/callback';
+    const request = new Request(callback + '?state=' + state + '&code=fixture-code',
       { headers: { Cookie: flow.cookie } });
     const store = new Store(f.env.IDENTITY, f.env.GITHUB_ALLOWED_IDS);
-    await assert.rejects(signInRoutes(request, store, { now: f.now }, { origin }), { status: 400, message: 'request_refused' });
-    assert.equal(consume.mock.callCount(), 0);
+    await assert.rejects(signInRoutes(request, store, { now: f.now }, { origin, callback }), error => {
+      assert.equal(consume.mock.callCount(), 0, 'malformed state must be rejected before store.consume');
+      assert.equal(error.status, 400);
+      assert.equal(error.message, 'request_refused');
+      return true;
+    });
     assert.deepEqual(stored(), before);
     assert.equal(f.exchangeCalls, 0);
   });
