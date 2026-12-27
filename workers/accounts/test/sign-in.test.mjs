@@ -305,7 +305,7 @@ test('the sign-in page says accounts are invite-only unless sign-up is open', as
   try {
     const response = await f.call('/login');
     const html = await response.text();
-    assert.match(html, /Sign in with your GitHub account\./);
+    assert.match(html, /Use your GitHub account\./);
     assert.match(html, /Accounts are invite-only for now\./);
     assert.doesNotMatch(html, /Synthetos GitHub account/);
     f.env.OPEN_SIGNUP = 'true';
@@ -341,7 +341,7 @@ test('an expired browser continuation has a recovery page without redirecting or
     assert.equal(r.status, 400);
     assert.equal(r.headers.get('Location'), null);
     const html = await r.text();
-    assert.match(html, /Start again from the app/);
+    assert.match(html, /Reopen the app and sign in again/);
     assert.match(html, /href="\/account"/);
     assert.ok(!html.includes(path));
   } finally { f.close(); }

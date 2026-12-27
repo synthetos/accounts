@@ -40,7 +40,7 @@ export async function account(request: Request, env: Env, provider: IdentityProv
     const headers = new Headers({ 'Set-Cookie': clearHostCookie(NONCE, 'Lax') });
     if (url.searchParams.has('error')) {
       check(single(url.searchParams, 'error') === 'access_denied');
-      return { body: '<p>Verification was cancelled. <a href="/account">Return to your account</a>.</p>', status: 400, headers, html: true };
+      return { body: '<p>Verification was cancelled. <a href="/account">Your account</a>.</p>', status: 400, headers, html: true };
     }
     const code = single(url.searchParams, 'code'); check(code.length <= 1024 && !/[\s\x00-\x1f]/.test(code));
     const verifier = await unseal(flow.pkce_verifier_enc, stateKey, `${env.ACCOUNT_ORIGIN}|management|${flow.purpose}|${flow.session_id}|${stateHash}|${nonceHash}`);
@@ -83,7 +83,7 @@ export async function account(request: Request, env: Env, provider: IdentityProv
     return redirect(target === null || target === session.id ? { 'Set-Cookie': clearHostCookie(SID, 'Lax') } : {});
   }
   if (action !== 'step_up') await db.requireFresh(hash, now);
-  if (action === 'export' || action === 'delete') return { body: '<p>This feature is not available yet. <a href="/account">Return to your account</a>.</p>', status: 501, html: true };
+  if (action === 'export' || action === 'delete') return { body: '<p>This feature is not available yet. <a href="/account">Your account</a>.</p>', status: 501, html: true };
   if (action === 'unlink') {
     check(target !== null); await db.unlink(hash, target, now);
     const active = await new Store(env.IDENTITY).validate(hash, now);
@@ -99,7 +99,7 @@ export async function account(request: Request, env: Env, provider: IdentityProv
   // A hyperlink avoids Chromium's form-action check on a form submission's redirect chain.
   // This response has no form and uses no-referrer; /account never gains a GitHub form-action exception.
   return { status: 200, html: true, headers: { 'Set-Cookie': hostCookie(NONCE, nonce, { sameSite: 'Lax', maxAge: 600 }) },
-    body: `<p>${purpose === 'step_up' ? 'Choose a GitHub account already linked to this Synthetos account to verify your identity.' : 'Choose the GitHub account you want to link. It must not belong to another Synthetos account.'}</p><p><a href="${escapeHtml(destination)}" rel="noreferrer">Continue to GitHub</a></p><p><a href="/account">Back to account</a></p>` };
+    body: `<p>${purpose === 'step_up' ? 'Choose a GitHub account already linked to this Synthetos account to verify your identity.' : 'Choose the GitHub account you want to link. It must not belong to another Synthetos account.'}</p><p><a href="${escapeHtml(destination)}" rel="noreferrer">Continue to GitHub</a></p><p><a href="/account">Your account</a></p>` };
 }
 
 async function accountPage(db: AccountStore, hash: string, now: number, session: AccountSession, formKey: CryptoKey): Promise<AccountResponse> {
@@ -121,11 +121,11 @@ async function accountPage(db: AccountStore, hash: string, now: number, session:
     <div class="profile"><span>Signed in as <strong>${escapeHtml(dashboard.name)}</strong></span>${admin}</div>
     <section class="sessions" aria-labelledby="sessions-title">
       <div class="session-head"><div><h2 id="sessions-title">Active sessions</h2>
-      <p>Each row is a separate sign-in. Sign out of any session you don’t recognize.</p></div>
+      <p>Sign out of any session you don’t recognize.</p></div>
       <a class="all-sessions" href="/account/sessions/confirm">Sign out everywhere</a></div>
       <a class="skip-sessions" href="#settings">Skip to account settings</a>
-      <div class="table-scroll" role="region" aria-label="Active sessions" tabindex="0"><table><thead><tr><th scope="col">App</th><th scope="col">Device</th><th scope="col">Last used</th><th scope="col">Signed in</th><th scope="col">Country</th><th scope="col">Action</th></tr></thead><tbody>${sessions.join('')}</tbody></table></div>
-      ${sessions.length === 100 ? '<p>Showing this session and up to 99 others by last use.</p>' : ''}
+      <div class="table-scroll" role="region" aria-label="Session list" tabindex="0"><table><thead><tr><th scope="col">App</th><th scope="col">Device</th><th scope="col">Last used</th><th scope="col">Signed in</th><th scope="col">Country</th><th scope="col">Action</th></tr></thead><tbody>${sessions.join('')}</tbody></table></div>
+      ${sessions.length === 100 ? '<p>This session comes first. Up to 99 others follow by last use.</p>' : ''}
       <p class="secondary">Signing out does not stop a running machine. Pause, Stop and recovery controls remain available.</p>
     </section>
     <div class="settings" id="settings" tabindex="-1">
@@ -136,7 +136,7 @@ async function accountPage(db: AccountStore, hash: string, now: number, session:
         <p>Keep at least one account linked. Linking does not merge accounts.</p>
       </details>
       <details><summary>Your data</summary>
-        <p>Data export and account deletion are not available yet.</p>
+        <p>Export and deletion are not available yet.</p>
         <div class="actions">${await form('/account/export', 'export', 'Request data export', undefined, true)}${await form('/account/delete', 'delete', 'Delete account', undefined, true)}</div>
         <p>We keep security audit records for at least one year. Posts on GitHub stay there.</p>
       </details>

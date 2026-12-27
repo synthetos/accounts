@@ -5,16 +5,16 @@ export function page(content: string): string {
 /** Browser-only recovery text. Never echo a callback URL, state or provider message. */
 export function signInProblem(path: string, status: number, message: string): string | null {
   if (path === '/admin/people' && status === 403 && message === 'Access denied.') {
-    return page('<section class="signin"><h2>Access denied</h2><p>Only admins and moderators can view People. Check which account you’re signed in to.</p><a href="/account">Go to your account</a></section>');
+    return page('<section class="signin"><h2>Access denied</h2><p>Only admins and moderators can view People. Check which account you’re using.</p><a href="/account">Your account</a></section>');
   }
   if (path === '/admin/people' && status === 400 && message === 'request_refused') {
     return page('<section class="signin"><h2>Check your search</h2><p>Enter one GitHub username or ID. Use up to 39 letters, numbers or hyphens.</p><a href="/admin/people">Back to People</a></section>');
   }
   if (path === '/auth/github/callback' && status === 403 && message === 'This GitHub account has not been invited. Accounts are invite-only for now.') {
-    return page('<section class="signin"><h2>Invitation required</h2><p>This GitHub account has not been invited. Use the GitHub account you were invited with. If you came from Run, start again there.</p><a href="/login">Try another GitHub account</a></section>');
+    return page('<section class="signin"><h2>Invitation required</h2><p>This GitHub account has not been invited. Sign in with the invited GitHub account. If you started in Run, try again there.</p><a href="/login">Try another GitHub account</a></section>');
   }
   if (path.startsWith('/authorize/resume/') && status === 400 && message === 'request_refused') {
-    return page('<section class="signin"><h2>This sign-in link is unavailable</h2><p>Start again from the app you were signing in to.</p><a href="/account">Go to Synthetos Accounts</a></section>');
+    return page('<section class="signin"><h2>This sign-in link is unavailable</h2><p>Reopen the app and sign in again.</p><a href="/account">Your account</a></section>');
   }
   return null;
 }

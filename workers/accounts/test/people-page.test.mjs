@@ -42,11 +42,12 @@ test('admins can submit a reasoned role change for the immutable GitHub ID', () 
 });
 
 test('admins can submit a new-person lookup with CSRF and a reason', () => {
+  assert.match(page(), /<h3>Add person<\/h3>/);
   assert.match(page(), /<form method="post" action="\/admin\/people\/add" class="add-form"><input type="hidden" name="csrf" value="form-token">[\s\S]*?<input name="login" required maxlength="40"[\s\S]*?<input name="reason" required maxlength="500"[\s\S]*?<button type="submit">Add person<\/button><\/form>/);
 });
 
 test('moderators have no mutation forms or change-access column', () => {
-  assert.doesNotMatch(page(null), /method="post"|name="csrf"|name="role"|name="reason"|Change access|Add a person/);
+  assert.doesNotMatch(page(null), /method="post"|name="csrf"|name="role"|name="reason"|Change access|Add person/);
 });
 
 for (const [csrf, expected] of [[null, 'Read-only access. Administrators manage roles.'], ['token', 'Manage who can sign in and connect to machines.']]) {
@@ -101,7 +102,7 @@ for (const [actor, expected] of [[null, 'System'], ['boss<', '@boss&lt;']]) {
 
 for (const search of ['', 'alice']) {
   test(`audit caption describes ${search ? 'filtered' : 'all'} changes`, () => {
-    assert.ok(peoplePage([], [], search, null).includes(`<caption>Latest 100 changes${search ? ' for this search' : ''}. Times are in UTC.</caption>`));
+    assert.ok(peoplePage([], [], search, null).includes(`<caption>Latest 100${search ? ' matching' : ''} changes (UTC).</caption>`));
   });
 }
 
