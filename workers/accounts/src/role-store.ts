@@ -4,6 +4,8 @@ import { check, HttpError, userId } from './security.ts';
 import type { DatabaseSession, IdentityDatabase, Statement } from './store.ts';
 import type { Role } from './roles.ts';
 
+export const PEOPLE_PAGE_SIZE = 25;
+export interface PeopleFilter { role: Role | 'none' | ''; page: number }
 export interface Person { id: string; login: string; githubId: string; name: string; revision: string; role: Role | null }
 export interface RoleAudit { actor: string | null; login: string; githubId: string; oldRole: Role | null; newRole: Role | null; reason: string; at: number }
 // The indexed audit history is append-only, including removal and regrant in the same second.
@@ -16,13 +18,17 @@ export class RoleStore {
   private readonly db: DatabaseSession;
   constructor(database: IdentityDatabase) { this.db = database.withSession('first-primary'); }
   private q(sql: string, ...args: (string | number | null)[]): Statement { return this.db.prepare(sql).bind(...args); }
-  async people(search: string): Promise<Person[]> {
+  async people(search: string, { role, page }: PeopleFilter = { role: '', page: 1 }): Promise<Person[]> {
+    // Use an inner join for a specific role so SQLite can start at roles_by_role.
+    const assigned = role !== '' && role !== 'none';
+    const filter = assigned ? 'AND r.role=?' : role === 'none' ? 'AND r.user_id IS NULL' : '';
     const row = await this.q(`SELECT json_group_array(json_object('id',id,'login',login,'githubId',provider_subject,
       'name',display_name,'role',role,'revision',revision)) AS items FROM (
       SELECT u.id,i.login,i.provider_subject,u.display_name,r.role,${REVISION} AS revision FROM users u JOIN identities i ON i.user_id=u.id
-      LEFT JOIN roles r ON r.user_id=u.id WHERE i.provider='github' AND u.status='active'
+      ${assigned ? 'JOIN' : 'LEFT JOIN'} roles r ON r.user_id=u.id WHERE i.provider='github' AND u.status='active' ${filter}
       AND (?='' OR instr(lower(i.login),lower(?))>0 OR i.provider_subject=?)
-      ORDER BY lower(i.login),i.provider_subject LIMIT 100)`, search, search, search).first<{ items: string }>();
+      ORDER BY lower(i.login),i.provider_subject LIMIT ? OFFSET ?)`,
+    ...(assigned ? [role] : []), search, search, search, PEOPLE_PAGE_SIZE + 1, (page - 1) * PEOPLE_PAGE_SIZE).first<{ items: string }>();
     return JSON.parse(row?.items ?? '[]') as Person[];
   }
   async audit(search: string): Promise<RoleAudit[]> {

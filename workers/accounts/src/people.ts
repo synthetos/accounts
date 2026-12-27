@@ -22,9 +22,14 @@ export async function people(request: Request, env: Env, now: number, formKey: C
   if (url.pathname === '/admin/people' && request.method === 'GET') {
     const search = (url.searchParams.get('q') ?? '').replace(/^@/, '').trim();
     check(url.searchParams.getAll('q').length <= 1 && search.length <= 39 && /^[a-zA-Z0-9-]*$/.test(search));
+    const role = url.searchParams.get('role') ?? '';
+    const page = url.searchParams.get('page') ?? '1';
+    check(url.searchParams.getAll('role').length <= 1 && (role === '' || role === 'none' || isRole(role)));
+    check(url.searchParams.getAll('page').length <= 1 && /^[1-9][0-9]{0,8}$/.test(page));
+    const filter = { role, page: Number(page) } as const;
     const csrf = session.role === 'admin' ? await createFormToken(formKey, session.id, 'people', now) : null;
     return { status: 200, html: true, form: true,
-      body: peoplePage(await store.people(search), await store.audit(search), search, csrf) };
+      body: peoplePage(await store.people(search, filter), await store.audit(search), search, csrf, filter) };
   }
   check(session.role === 'admin', 403, 'Access denied.');
   if (request.method !== 'POST' || !['/admin/people/add', '/admin/people/change'].includes(url.pathname)) return { status: 404, body: 'Not found.' };

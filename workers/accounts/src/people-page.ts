@@ -1,6 +1,6 @@
 import { escapeHtml as e } from './security.ts';
 import { ROLES, type Role } from './roles.ts';
-import type { Person, RoleAudit } from './role-store.ts';
+import { PEOPLE_PAGE_SIZE, type PeopleFilter, type Person, type RoleAudit } from './role-store.ts';
 
 function choices(selected: Role | null): string {
   const prompt = selected === null ? '<option value="" selected disabled>Choose a role</option>' : '';
@@ -24,7 +24,19 @@ function auditRow(entry: RoleAudit): string {
     <td data-label="Change">${entry.oldRole ?? 'No access'} → ${entry.newRole ?? 'No access'}</td>
     <td data-label="Changed by">${entry.actor === null ? 'System' : '@' + e(entry.actor)}</td><td data-label="Reason">${e(entry.reason)}</td></tr>`;
 }
-export function peoplePage(people: Person[], audit: RoleAudit[], search: string, csrf: string | null): string {
+function pagination(search: string, { role, page }: PeopleFilter, more: boolean): string {
+  if (page === 1 && !more) return '';
+  function link(target: number, label: string): string {
+    const params = new URLSearchParams({ q: search, role, page: String(target) });
+    return `<a href="/admin/people?${e(params.toString())}#search">${label}</a>`;
+  }
+  return `<nav class="people-nav" aria-label="People pages">${page > 1 ? link(page - 1, 'Previous') : ''}
+    <span>Page ${page}</span>${more ? link(page + 1, 'Next') : ''}</nav>`;
+}
+
+export function peoplePage(people: Person[], audit: RoleAudit[], search: string, csrf: string | null,
+  filter: PeopleFilter = { role: '', page: 1 }): string {
+  const roles = ROLES.map(role => `<option value="${role}"${filter.role === role ? ' selected' : ''}>${role}</option>`).join('');
   const add = csrf === null ? '' : `<section><h3>Add person</h3><p>Enter a GitHub username. Choose a role and give a reason.</p>
     <form method="post" action="/admin/people/add" class="add-form">${fields(csrf)}
     <label>GitHub username<input name="login" required maxlength="40" placeholder="@username" autocomplete="off"></label>
@@ -36,10 +48,12 @@ export function peoplePage(people: Person[], audit: RoleAudit[], search: string,
     <p class="secondary">Members can save their work. Testers, moderators and admins can connect. Moderators can view this page; admins can manage access.</p>
     ${add}<section><h3 id="search" tabindex="-1">People</h3><form method="get" action="/admin/people" class="search-form">
     <label>GitHub username or ID<input type="search" name="q" maxlength="40" value="${e(search)}" placeholder="@username or GitHub ID"></label>
+    <label>Current role<select name="role"><option value="">All roles</option>${roles}<option value="none"${filter.role === 'none' ? ' selected' : ''}>No access</option></select></label>
     <button type="submit">Search</button><a href="/admin/people">Clear</a></form>
-    <div class="table-scroll people-table"><table><caption>Up to 100 matching people. The last admin must keep access.</caption>
+    <div class="table-scroll people-table"><table><caption>Up to ${PEOPLE_PAGE_SIZE} people per page. The last admin must keep access.</caption>
     <thead><tr><th scope="col">Person</th><th scope="col">GitHub ID</th><th scope="col">Current role</th>${csrf === null ? '' : '<th scope="col">Change access</th>'}</tr></thead>
-    <tbody>${people.map(person => personRow(person, csrf)).join('') || `<tr><td colspan="${csrf === null ? 3 : 4}">No people found.</td></tr>`}</tbody></table></div></section>
+    <tbody>${people.slice(0, PEOPLE_PAGE_SIZE).map(person => personRow(person, csrf)).join('') || `<tr><td colspan="${csrf === null ? 3 : 4}">No people found.</td></tr>`}</tbody></table></div>
+    ${pagination(search, filter, people.length > PEOPLE_PAGE_SIZE)}</section>
     <section><h3 id="audit" tabindex="-1">Role audit</h3><div class="table-scroll people-table"><table><caption>Latest 100${search ? ' matching' : ''} changes (UTC).</caption>
     <thead><tr><th scope="col">When</th><th scope="col">Person</th><th scope="col">Change</th><th scope="col">Changed by</th><th scope="col">Reason</th></tr></thead>
     <tbody>${audit.map(auditRow).join('') || '<tr><td colspan="5">No changes recorded.</td></tr>'}</tbody></table></div></section>`;
