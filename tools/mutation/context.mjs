@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 // The command runner cannot report tests. Any test/helper/config/dependency change
 // invalidates ALL results; Stryker itself diffs the mutable source files.
-export function contextFiles(files) {
+function contextFiles(files) {
   return [...new Set(files)]
     .filter(file => !/(^|\/)(node_modules|dist|reports|\.git)(\/|$)/.test(file))
     .filter(file => !/^(packages\/(auth-core|idp)|workers\/accounts)\/src\/.*(?<!\.d)\.ts$/.test(file)).sort();
