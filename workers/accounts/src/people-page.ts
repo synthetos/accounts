@@ -7,9 +7,9 @@ function choices(selected: Role | null): string {
   return prompt + ROLES.map(role => `<option value="${role}"${role === selected ? ' selected' : ''}>${role}</option>`).join('');
 }
 function fields(csrf: string): string { return `<input type="hidden" name="csrf" value="${e(csrf)}">`; }
-function personRow(person: Person, csrf: string | null): string {
+function personRow(person: Person, csrf: string | null, query: string): string {
   const label = e(person.login);
-  const action = csrf === null ? '' : `<td><form method="post" action="/admin/people/change" class="role-form">
+  const action = csrf === null ? '' : `<td><form method="post" action="/admin/people/change${e(query)}" class="role-form">
     ${fields(csrf)}<input type="hidden" name="github_id" value="${e(person.githubId)}">
     <input type="hidden" name="revision" value="${e(person.revision)}">
     <label>Role for @${label}<select name="role" aria-label="Role for @${label}" required>${choices(person.role)}<option value="remove">Remove access</option></select></label>
@@ -24,11 +24,15 @@ function auditRow(entry: RoleAudit): string {
     <td data-label="Change">${entry.oldRole ?? 'No access'} → ${entry.newRole ?? 'No access'}</td>
     <td data-label="Changed by">${entry.actor === null ? 'System' : '@' + e(entry.actor)}</td><td data-label="Reason">${e(entry.reason)}</td></tr>`;
 }
+export function peopleQuery(search: string, { role, page }: PeopleFilter): string {
+  if (!search && !role && page === 1) return '';
+  return '?' + new URLSearchParams({ q: search, role, page: String(page) }).toString();
+}
+
 function pagination(search: string, { role, page }: PeopleFilter, more: boolean): string {
   if (page === 1 && !more) return '';
   function link(target: number, label: string): string {
-    const params = new URLSearchParams({ q: search, role, page: String(target) });
-    return `<a href="/admin/people?${e(params.toString())}#search">${label}</a>`;
+    return `<a href="/admin/people${e(peopleQuery(search, { role, page: target }))}#search">${label}</a>`;
   }
   return `<nav class="people-nav" aria-label="People pages">${page > 1 ? link(page - 1, 'Previous') : ''}
     <span>Page ${page}</span>${more ? link(page + 1, 'Next') : ''}</nav>`;
@@ -36,6 +40,7 @@ function pagination(search: string, { role, page }: PeopleFilter, more: boolean)
 
 export function peoplePage(people: Person[], audit: RoleAudit[], search: string, csrf: string | null,
   filter: PeopleFilter = { role: '', page: 1 }): string {
+  const query = peopleQuery(search, filter);
   const roles = ROLES.map(role => `<option value="${role}"${filter.role === role ? ' selected' : ''}>${role}</option>`).join('');
   const add = csrf === null ? '' : `<section><h3>Add person</h3><p>Enter a GitHub username. Choose a role and give a reason.</p>
     <form method="post" action="/admin/people/add" class="add-form">${fields(csrf)}
@@ -52,7 +57,7 @@ export function peoplePage(people: Person[], audit: RoleAudit[], search: string,
     <button type="submit">Search</button><a href="/admin/people">Clear</a></form>
     <div class="table-scroll people-table"><table><caption>Up to ${PEOPLE_PAGE_SIZE} people per page. The last admin must keep access.</caption>
     <thead><tr><th scope="col">Person</th><th scope="col">GitHub ID</th><th scope="col">Current role</th>${csrf === null ? '' : '<th scope="col">Change access</th>'}</tr></thead>
-    <tbody>${people.slice(0, PEOPLE_PAGE_SIZE).map(person => personRow(person, csrf)).join('') || `<tr><td colspan="${csrf === null ? 3 : 4}">No people found.</td></tr>`}</tbody></table></div>
+    <tbody>${people.slice(0, PEOPLE_PAGE_SIZE).map(person => personRow(person, csrf, query)).join('') || `<tr><td colspan="${csrf === null ? 3 : 4}">No people found.</td></tr>`}</tbody></table></div>
     ${pagination(search, filter, people.length > PEOPLE_PAGE_SIZE)}</section>
     <section><h3 id="audit" tabindex="-1">Role history</h3><div class="table-scroll people-table"><table><caption>Latest 100${search ? ' matching' : ''} changes (UTC).</caption>
     <thead><tr><th scope="col">When</th><th scope="col">Person</th><th scope="col">Change</th><th scope="col">Changed by</th><th scope="col">Reason</th></tr></thead>

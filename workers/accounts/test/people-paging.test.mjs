@@ -56,3 +56,32 @@ test('a later page submits the displayed revision once and the user leaves the f
   assert.equal((await f.roles.people('900076'))[0].role, 'tester');
   assert.equal((await f.roles.audit('900076')).length, 1);
 });
+
+test('Save returns to the same People search, role and page', async t => {
+  const f = await directory();
+  t.after(f.close);
+  const url = '/admin/people?q=person-4&role=member&page=2';
+  const html = await (await f.admin(url)).text();
+  const [, action, form] = html.match(/action="([^"]+)" class="role-form">([\s\S]*?)<\/form>/);
+  const fields = Object.fromEntries([...form.matchAll(/name="([^"]+)" value="([^"]+)"/g)].map(m => m.slice(1)));
+  const submit = path => f.post(path.replace('/admin/people/', '').replaceAll('&amp;', '&'),
+    { ...fields, role: 'tester', reason: 'Bench access' });
+  const saved = await submit(action);
+  assert.equal(saved.status, 303);
+  assert.equal(saved.headers.get('Location'), url + '#search');
+  const result = await (await f.admin(saved.headers.get('Location'))).text();
+  assert.deepEqual(ids(result), ids(html).slice(1));
+  assert.equal((await submit(action)).status, 409);
+});
+
+test('returning to a newly empty final page offers the preceding matching page', async t => {
+  const f = await directory();
+  t.after(f.close);
+  const url = '/admin/people?q=person-4&role=member&page=2';
+  const rows = ids(await (await f.admin(url)).text());
+  for (const id of rows) assert.equal((await f.change(id, 'tester')).status, 303);
+  const result = await f.admin(url);
+  assert.equal(result.status, 303);
+  assert.equal(result.headers.get('Location'), '/admin/people?q=person-4&role=member&page=1#search');
+  assert.equal(ids(await (await f.admin(result.headers.get('Location'))).text()).length, 25);
+});

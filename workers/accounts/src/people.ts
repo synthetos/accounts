@@ -7,7 +7,7 @@ import { RoleStore } from './role-store.ts';
 import { isRole } from './roles.ts';
 import { check, readBody, single } from './security.ts';
 import { githubPerson } from './github-person.ts';
-import { peoplePage } from './people-page.ts';
+import { peoplePage, peopleQuery } from './people-page.ts';
 
 // A UTF-16 unit can take nine bytes after UTF-8 percent encoding.
 // Keep a separate allowance for the form token and the other bounded fields.
@@ -25,16 +25,17 @@ export async function people(request: Request, env: Env, now: number, formKey: C
   check(session && hash && (session.role === 'admin' || session.role === 'moderator'), 403, 'Access denied.');
   const store = new RoleStore(env.IDENTITY);
   if (url.pathname === '/admin/people' && request.method === 'GET') {
-    const search = (url.searchParams.get('q') ?? '').replace(/^@/, '').trim();
-    check(url.searchParams.getAll('q').length <= 1 && search.length <= 39 && /^[a-zA-Z0-9-]*$/.test(search));
-    const role = url.searchParams.get('role') ?? '';
-    const page = url.searchParams.get('page') ?? '1';
-    check(url.searchParams.getAll('role').length <= 1 && (role === '' || role === 'none' || isRole(role)));
-    check(url.searchParams.getAll('page').length <= 1 && /^[1-9][0-9]{0,8}$/.test(page));
-    const filter = { role, page: Number(page) } as const;
+    const { search, filter } = directoryFilter(url);
+    const rows = await store.people(search, filter);
+    if (!rows.length && filter.page > 1) {
+      // A role change can empty the last page. Bound stale bookmarks to one redirect.
+      const previous = { ...filter, page: filter.page - 1 };
+      if (previous.page > 1 && !(await store.people(search, previous)).length) previous.page = 1;
+      return { status: 303, body: null, headers: { Location: '/admin/people' + peopleQuery(search, previous) + '#search' } };
+    }
     const csrf = session.role === 'admin' ? await createFormToken(formKey, session.id, 'people', now) : null;
     return { status: 200, html: true, form: true,
-      body: peoplePage(await store.people(search, filter), await store.audit(search), search, csrf, filter) };
+      body: peoplePage(rows, await store.audit(search), search, csrf, filter) };
   }
   check(session.role === 'admin', 403, 'Access denied.');
   if (request.method !== 'POST' || !['/admin/people/add', '/admin/people/change'].includes(url.pathname)) return { status: 404, body: 'Not found.' };
@@ -43,6 +44,8 @@ export async function people(request: Request, env: Env, now: number, formKey: C
   const allowed = ['csrf', 'role', 'reason', ...(add ? ['login'] : ['github_id', 'revision'])];
   for (const name of body.keys()) check(allowed.includes(name) && body.getAll(name).length === 1);
   await assertFormMutation(request, env.ACCOUNT_ORIGIN, formKey, session.id, 'people', single(body, 'csrf'), now);
+  const { search, filter } = directoryFilter(url);
+  const query = add ? '' : peopleQuery(search, filter);
   const value = single(body, 'role');
   check(isRole(value) || (!add && value === 'remove'));
   const role = isRole(value) ? value : null;
@@ -55,5 +58,16 @@ export async function people(request: Request, env: Env, now: number, formKey: C
   } else { target = single(body, 'github_id'); }
   check(/^[1-9][0-9]{0,15}$/.test(target) && Number.isSafeInteger(Number(target)));
   await store.change(hash, target, role, reason, now, profile ?? single(body, 'revision'));
-  return { status: 303, body: null, headers: { Location: '/admin/people' } };
+  return { status: 303, body: null, headers: { Location: query ? '/admin/people' + query + '#search' : '/admin/people' } };
+}
+
+function directoryFilter(url: URL) {
+  const search = (url.searchParams.get('q') ?? '').replace(/^@/, '').trim();
+  check(url.searchParams.getAll('q').length <= 1 && search.length <= 39 && /^[a-zA-Z0-9-]*$/.test(search));
+  const role = url.searchParams.get('role') ?? '';
+  const page = url.searchParams.get('page') ?? '1';
+  check(url.searchParams.getAll('role').length <= 1 && (role === '' || role === 'none' || isRole(role)));
+  check(url.searchParams.getAll('page').length <= 1 && /^[1-9][0-9]{0,8}$/.test(page));
+  const filter = { role, page: Number(page) } as const;
+  return { search, filter };
 }
