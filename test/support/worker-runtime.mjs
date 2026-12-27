@@ -13,7 +13,7 @@ export async function workerRuntime() {
   const origin = 'https://accounts.example.test';
   const { unstable_splitSqlQuery } = require('wrangler');
   let challenge; let profileSubject = 23456; let calls = 0; const requests = [];
-  const entry = resolve('dist/workers/accounts/src/index.js');
+  const entry = resolve('dist/index.js');
   const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]);
   const modules = [entry, ...files(resolve('dist')).filter((p) => p.endsWith('.js') && p !== entry)].map((path) => ({ type: 'ESModule', path }));
   const signer = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign','verify']);
@@ -37,7 +37,7 @@ export async function workerRuntime() {
     },
   }, { name: 'rp-test', compatibilityDate: '2026-10-01', modulesRoot: resolve('dist'),
     modules: [{ type: 'ESModule', path: resolve('dist/rpc-probe.js'), contents:
-      `import * as main from './workers/accounts/src/index.js';
+      `import * as main from './index.js';
        import {WorkerEntrypoint} from 'cloudflare:workers';
        export default { async fetch(request,env) { const body=await request.json(); try {
          if(body.method==='exports') return Response.json({names:Object.keys(main).sort(),

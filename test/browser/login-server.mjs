@@ -12,7 +12,7 @@ const require = createRequire(realpathSync('ci/deploy-toolchain/node_modules/wra
 const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
 const { unstable_splitSqlQuery } = require('wrangler');
 const origin = 'https://accounts.example.test';
-const entry = join(artifactRoot, 'workers/accounts/src/index.js');
+const entry = join(artifactRoot, 'index.js');
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]);
 const modules = [entry, ...files(artifactRoot).filter((p) => p.endsWith('.js') && p !== entry)].map((path) => ({ type: 'ESModule', path }));
 const mf = new Miniflare(convertV4MiniflareOptions({ modules, modulesRoot: artifactRoot, compatibilityDate: '2026-10-01',

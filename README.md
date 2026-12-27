@@ -67,6 +67,7 @@ corepack pnpm install --frozen-lockfile --ignore-scripts
 corepack pnpm test         # unit, policy and type-contract tests (network blocked)
 corepack pnpm typecheck
 corepack pnpm lint
+corepack pnpm --dir ci/build-toolchain install --frozen-lockfile --ignore-scripts
 corepack pnpm check:quick  # local checks and build with incremental mutation testing
 ```
 
@@ -78,7 +79,7 @@ node --import ./workers/accounts/test/no-network.mjs --test workers/accounts/tes
 ```
 
 The local D1 tests use the separate pinned Wrangler toolchain. The Worker
-fixture runs the build. From the repository root, run both commands.
+fixture runs the build. From the repository root, install the build tools above, then run both commands.
 
 ```sh
 corepack pnpm --dir ci/deploy-toolchain install --frozen-lockfile --ignore-scripts

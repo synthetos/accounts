@@ -69,6 +69,10 @@
           "run": "pnpm test"
         },
         {
+          "name": "Install pinned Worker build tools",
+          "run": "pnpm --dir ci/build-toolchain install --frozen-lockfile --ignore-scripts"
+        },
+        {
           "name": "Install local D1 test toolchain",
           "run": "pnpm --dir ci/deploy-toolchain install --frozen-lockfile --ignore-scripts"
         },
@@ -114,7 +118,7 @@
           "run": "corepack enable"
         },
         {
-          "name": "Install only TypeScript in each clean checkout",
+          "name": "Install pinned TypeScript and esbuild in each clean checkout",
           "run": "cd a/ci/build-toolchain && pnpm install --frozen-lockfile --ignore-scripts\ncd ../../../b/ci/build-toolchain && pnpm install --frozen-lockfile --ignore-scripts"
         },
         {
@@ -151,6 +155,12 @@
       },
       "steps": [
         {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
           "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
           "with": {
             "node-version": "22.22.0",
@@ -165,8 +175,12 @@
           }
         },
         {
-          "name": "Smoke test the actual artifact (foundation Worker)",
-          "run": "mkdir payload\ntar -xf artifact/accounts-worker.tar -C payload\nnode --input-type=module -e 'import { createApp } from \"./payload/workers/accounts/src/app.js\"; const worker = createApp(); const r = await worker.fetch(new Request(\"https://accounts.test/\")); if (r.status !== 503 || r.headers.get(\"Cache-Control\") !== \"no-store\") process.exit(1);'"
+          "name": "Install pinned local Worker runtime",
+          "run": "corepack enable\npnpm --dir ci/deploy-toolchain install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Smoke test the exact artifact in workerd",
+          "run": "mkdir payload\ntar -xf artifact/accounts-worker.tar -C payload\nACCOUNTS_ARTIFACT_DIR=payload node --test test/local-artifact.test.mjs"
         }
       ],
       "needs": [
