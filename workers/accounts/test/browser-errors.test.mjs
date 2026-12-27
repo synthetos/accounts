@@ -93,3 +93,20 @@ test('browser fallback copy stays off protocol routes and plain responses', asyn
   assert.equal(await api('/login'), 'Identity service is not enabled.');
   assert.equal(await (await browser('/token')).text(), 'Identity service is not enabled.');
 });
+
+test('the disabled and unavailable HTML pages can still load the public stylesheet', async t => {
+  const f = await adminFixture();
+  t.after(f.close);
+  for (const config of [{ AUTH_ENABLED: 'false' }, { AUTH_ENABLED: 'true', IDENTITY: undefined }]) {
+    Object.assign(f.env, config);
+    const page = await f.call('/login', { headers: html });
+    assert.equal(page.status, 503);
+    const href = (await page.text()).match(/rel="stylesheet" href="([^"]+)"/)[1];
+    const sheet = await f.call(href, { headers: { Accept: 'text/css' } });
+    assert.equal(sheet.status, 200);
+    assert.match(sheet.headers.get('content-type'), /^text\/css/);
+    assert.equal(sheet.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(await sheet.text(), /\.signin/);
+    assert.equal((await f.call(href, { method: 'POST' })).status, 503);
+  }
+});

@@ -36,11 +36,13 @@ export function createApp(deps: { provider?: IdentityProvider; now?: () => numbe
   return {
     async fetch(request: Request, env: Env = {}): Promise<Response> {
       try {
+        const url = new URL(request.url);
+        // The disabled and unavailable pages use this static stylesheet too.
+        if (url.pathname === '/assets/accounts.css' && request.method === 'GET') return response(accountStyles, 200, { 'Content-Type': 'text/css; charset=utf-8' });
         if (env.AUTH_ENABLED !== 'true') return browserFallback(request, 503, 'disabled') ?? response('Identity service is not enabled.', 503,
           new URL(request.url).pathname === '/token' ? { Pragma: 'no-cache' } : {});
         const origin = env.ACCOUNT_ORIGIN ?? '';
         check(new URL(origin).origin === origin && origin.startsWith('https://'), 503, 'service_unavailable');
-        const url = new URL(request.url);
         check(url.origin === origin, 400);
         check(env.IDENTITY && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && env.GITHUB_APP_ID &&
           /^[1-9][0-9]*$/.test(env.GITHUB_APP_ID) && env.GITHUB_APP_ID !== '5559540' &&
@@ -57,7 +59,6 @@ export function createApp(deps: { provider?: IdentityProvider; now?: () => numbe
         const formKey = await key(env.FORM_KEY, 'HMAC');
         const stateKey = await key(env.OAUTH_STATE_KEY, 'AES-GCM');
 
-        if (url.pathname === '/assets/accounts.css' && request.method === 'GET') return response(accountStyles, 200, { 'Content-Type': 'text/css; charset=utf-8' });
         const administration = await people(request, env, now, formKey, deps.lookupPerson);
         if (administration?.status === 404) return missingPage(request);
         if (administration) return response(administration.html ? page(administration.body ?? '') : administration.body, administration.status, administration.headers, administration.html, false, administration.form);
