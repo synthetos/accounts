@@ -14,7 +14,6 @@
   "workers/accounts/src/account-store.ts max-params /AccountStore/finishStepUp#1": 5,
   "workers/accounts/src/account-store.ts max-params /AccountStore/start#1": 6,
   "workers/accounts/src/admission.ts max-params /admission#1": 6,
-  "workers/accounts/src/oidc.ts complexity /oidc#1": 32,
   "workers/accounts/src/oidc.ts max-params /exchange#1": 6,
   "workers/accounts/src/oidc.ts max-params /exchangeRun#1": 5,
   "workers/accounts/src/store.ts max-params /Store/signIn#1": 6,

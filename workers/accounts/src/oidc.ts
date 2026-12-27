@@ -118,79 +118,95 @@ export async function exchangeRun(env: Env, code: string, verifier: string, cont
   const client = await enabledStore(env).client('run'); check(client?.kind === 'binding', 503, 'service_unavailable');
   return exchange(env, client, code, verifier, { redirectUri: context.redirectUri, device: context.deviceRecordId, shared: context.sharedComputer ?? false }, now);
 }
+function discovery(origin: string): Response {
+  return Response.json({ issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token`, jwks_uri: `${origin}/jwks`,
+    response_types_supported: ['code'], response_modes_supported: ['query'], grant_types_supported: ['authorization_code'],
+    subject_types_supported: ['public'], id_token_signing_alg_values_supported: ['ES256'], token_endpoint_auth_methods_supported: ['client_secret_basic'],
+    introspection_endpoint: `${origin}/introspect`, introspection_endpoint_auth_methods_supported: ['client_secret_basic'],
+    scopes_supported: ['openid'], code_challenge_methods_supported: ['S256'], claims_supported: ['iss','sub','aud','iat','exp','auth_time','nonce','identities'],
+    request_parameter_supported: false, request_uri_parameter_supported: false });
+}
+
+async function introspect(request: Request, store: OidcStore, now: number, guards: Guards): Promise<Response> {
+  const client = await confidentialClient(request, store);
+  await guards.rate.introspect(store, client.id);
+  const body = new URLSearchParams(await guards.body('protocol'));
+  for (const name of body.keys()) check(['token','token_type_hint'].includes(name) && body.getAll(name).length === 1);
+  const token = single(body, 'token');
+  // Unknown hints are ignored. Malformed/foreign/expired tokens all disclose only active:false.
+  let hash: string; let canonical = true;
+  try { hash = await tokenHash(token); } catch { canonical = false; hash = await hashToken(`invalid-introspection:${token}`); }
+  const row = await store.introspect(hash, client.id, now);
+  if (!canonical || row === null) return Response.json({ active: false });
+  return Response.json({ active: true, client_id: client.id, sub: row.sub,
+    iat: row.created_at, exp: Math.min(row.idle_expires_at, row.abs_expires_at),
+    auth_time: row.auth_at, sid: row.id, identities: view(row).identities });
+}
+
+async function issueToken(client: Client, env: Env, now: number, guards: Guards): Promise<Response> {
+  const body = new URLSearchParams(await guards.body('protocol'));
+  for (const name of body.keys()) check(['grant_type','code','code_verifier','redirect_uri'].includes(name) && body.getAll(name).length === 1);
+  check(single(body, 'grant_type') === 'authorization_code', 400, 'unsupported_grant_type');
+  const result = await exchange(env, client, single(body, 'code'), single(body, 'code_verifier'),
+    { redirectUri: single(body, 'redirect_uri'), device: null, shared: false }, now);
+  return Response.json({ access_token: result.sessionToken, token_type: 'Bearer', expires_in: result.expiresIn, id_token: result.idToken, scope: 'openid' },
+    { headers: { Pragma: 'no-cache' } });
+}
+
+function continuation(request: Request, url: URL) {
+  const resume = url.pathname.slice('/authorize/resume/'.length);
+  check(resume.length === 64 && !/[^a-f0-9]/.test(resume) && !url.search);
+  const nonce = readHostCookie(request.headers.get('Cookie'), CONTINUATION); check(nonce);
+  return { resume, nonce };
+}
+
 /** Called inside the application's response-header wrapper. All failures are local, never redirected to an unverified URI. */
 export async function oidc(request: Request, env: Env, now: number, guards: Guards): Promise<Response | null> {
   const url = new URL(request.url); const origin = issuer(env);
   const store = enabledStore(env);
-  if (request.method === 'GET' && url.pathname === '/.well-known/openid-configuration') {
-    return Response.json({ issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token`, jwks_uri: `${origin}/jwks`,
-      response_types_supported: ['code'], response_modes_supported: ['query'], grant_types_supported: ['authorization_code'],
-      subject_types_supported: ['public'], id_token_signing_alg_values_supported: ['ES256'], token_endpoint_auth_methods_supported: ['client_secret_basic'],
-      introspection_endpoint: `${origin}/introspect`, introspection_endpoint_auth_methods_supported: ['client_secret_basic'],
-      scopes_supported: ['openid'], code_challenge_methods_supported: ['S256'], claims_supported: ['iss','sub','aud','iat','exp','auth_time','nonce','identities'],
-      request_parameter_supported: false, request_uri_parameter_supported: false });
-  }
+  if (request.method === 'GET' && url.pathname === '/.well-known/openid-configuration') return discovery(origin);
   if (request.method === 'GET' && url.pathname === '/jwks') return Response.json({ keys: (await signing(env)).keys });
-  if (request.method === 'POST' && url.pathname === '/introspect') {
-    const client = await confidentialClient(request, store);
-    await guards.rate.introspect(store, client.id);
-    const body = new URLSearchParams(await guards.body('protocol'));
-    for (const name of body.keys()) check(['token','token_type_hint'].includes(name) && body.getAll(name).length === 1);
-    const token = single(body, 'token');
-    // Unknown hints are ignored. Malformed/foreign/expired tokens all disclose only active:false.
-    let hash: string; let canonical = true;
-    try { hash = await tokenHash(token); } catch { canonical = false; hash = await hashToken(`invalid-introspection:${token}`); }
-    const row = await store.introspect(hash, client.id, now);
-    if (!canonical || row === null) return Response.json({ active: false });
-    return Response.json({ active: true, client_id: client.id, sub: row.sub,
-      iat: row.created_at, exp: Math.min(row.idle_expires_at, row.abs_expires_at),
-      auth_time: row.auth_at, sid: row.id, identities: view(row).identities });
-  }
+  if (request.method === 'POST' && url.pathname === '/introspect') return introspect(request, store, now, guards);
   if (request.method === 'POST' && url.pathname === '/token') {
-    const client = await confidentialClient(request, store);
-    const body = new URLSearchParams(await guards.body('protocol'));
-    for (const name of body.keys()) check(['grant_type','code','code_verifier','redirect_uri'].includes(name) && body.getAll(name).length === 1);
-    check(single(body, 'grant_type') === 'authorization_code', 400, 'unsupported_grant_type');
-    const result = await exchange(env, client, single(body, 'code'), single(body, 'code_verifier'),
-      { redirectUri: single(body, 'redirect_uri'), device: null, shared: false }, now);
-    return Response.json({ access_token: result.sessionToken, token_type: 'Bearer', expires_in: result.expiresIn, id_token: result.idToken, scope: 'openid' },
-      { headers: { Pragma: 'no-cache' } });
+    return issueToken(await confidentialClient(request, store), env, now, guards);
   }
   if (request.method !== 'GET' || (url.pathname !== '/authorize' && !url.pathname.startsWith('/authorize/resume/'))) return null;
-  check(env.IDENTITY && env.OAUTH_STATE_KEY && env.RATE_KEY, 503, 'service_unavailable');
-  const stateKey = await key(env.OAUTH_STATE_KEY, 'AES-GCM');
-  const accountToken = readHostCookie(request.headers.get('Cookie'), '__Host-acct_sid');
-  const accountHash = accountToken ? await hashToken(accountToken) : null;
-  const account = accountHash ? await new Store(env.IDENTITY).validate(accountHash, now) : null;
-  let flow: Authorization;
-  let clearContinuation = false;
-  if (url.pathname === '/authorize') {
-    flow = await authorization(url.searchParams, store);
-    if (account === null || accountHash === null) {
-      if (flow.prompt === 'none') {
-        const target = new URL(flow.redirectUri); target.searchParams.set('error','login_required'); target.searchParams.set('state',flow.state);
-        return new Response(null, { status: 303, headers: { Location: target.href } });
+  return authorize();
+
+  async function authorize(): Promise<Response> {
+    check(env.IDENTITY && env.OAUTH_STATE_KEY && env.RATE_KEY, 503, 'service_unavailable');
+    const stateKey = await key(env.OAUTH_STATE_KEY, 'AES-GCM');
+    const accountToken = readHostCookie(request.headers.get('Cookie'), '__Host-acct_sid');
+    const accountHash = accountToken ? await hashToken(accountToken) : null;
+    const account = accountHash ? await new Store(env.IDENTITY).validate(accountHash, now) : null;
+    let flow: Authorization;
+    let clearContinuation = false;
+    if (url.pathname === '/authorize') {
+      flow = await authorization(url.searchParams, store);
+      if (account === null || accountHash === null) {
+        if (flow.prompt === 'none') {
+          const target = new URL(flow.redirectUri); target.searchParams.set('error','login_required'); target.searchParams.set('state',flow.state);
+          return new Response(null, { status: 303, headers: { Location: target.href } });
+        }
+        await guards.rate.authorize();
+        const resume = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2,'0')).join('');
+        const nonce = randomToken(); const hash = await hashToken(resume); const nonceHash = await hashToken(nonce);
+        await store.startResume(hash, nonceHash, await seal(url.searchParams.toString(), stateKey, `${origin}|${hash}|${nonceHash}`), now);
+        return new Response(null, { status: 303, headers: { Location: `/login?return_to=/authorize/resume/${resume}`,
+          'Set-Cookie': hostCookie(CONTINUATION, nonce, { sameSite: 'Lax', maxAge: 600 }) } });
       }
-      await guards.rate.authorize();
-      const resume = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2,'0')).join('');
-      const nonce = randomToken(); const hash = await hashToken(resume); const nonceHash = await hashToken(nonce);
-      await store.startResume(hash, nonceHash, await seal(url.searchParams.toString(), stateKey, `${origin}|${hash}|${nonceHash}`), now);
-      return new Response(null, { status: 303, headers: { Location: `/login?return_to=/authorize/resume/${resume}`,
-        'Set-Cookie': hostCookie(CONTINUATION, nonce, { sameSite: 'Lax', maxAge: 600 }) } });
+    } else {
+      const { resume, nonce } = continuation(request, url);
+      if (account === null || accountHash === null) return new Response(null, { status: 303, headers: { Location: `/login?return_to=${url.pathname}` } });
+      const hash = await hashToken(resume); const nonceHash = await hashToken(nonce);
+      const encrypted = await store.consumeResume(hash, nonceHash, now);
+      flow = await authorization(new URLSearchParams(await unseal(encrypted, stateKey, `${origin}|${hash}|${nonceHash}`)), store);
+      clearContinuation = true;
     }
-  } else {
-    const resume = url.pathname.slice('/authorize/resume/'.length);
-    check(resume.length === 64 && !/[^a-f0-9]/.test(resume) && !url.search);
-    const nonce = readHostCookie(request.headers.get('Cookie'), CONTINUATION); check(nonce);
-    if (account === null || accountHash === null) return new Response(null, { status: 303, headers: { Location: `/login?return_to=${url.pathname}` } });
-    const hash = await hashToken(resume); const nonceHash = await hashToken(nonce);
-    const encrypted = await store.consumeResume(hash, nonceHash, now);
-    flow = await authorization(new URLSearchParams(await unseal(encrypted, stateKey, `${origin}|${hash}|${nonceHash}`)), store);
-    clearContinuation = true;
+    check(accountHash !== null);
+    const code = randomToken(); await store.issue(await hashToken(code), accountHash, flow, now);
+    const target = new URL(flow.redirectUri); target.searchParams.set('code',code); target.searchParams.set('state',flow.state);
+    const headers = new Headers({ Location: target.href }); if (clearContinuation) headers.set('Set-Cookie', clearHostCookie(CONTINUATION,'Lax'));
+    return new Response(null, { status: 303, headers });
   }
-  check(accountHash !== null);
-  const code = randomToken(); await store.issue(await hashToken(code), accountHash, flow, now);
-  const target = new URL(flow.redirectUri); target.searchParams.set('code',code); target.searchParams.set('state',flow.state);
-  const headers = new Headers({ Location: target.href }); if (clearContinuation) headers.set('Set-Cookie', clearHostCookie(CONTINUATION,'Lax'));
-  return new Response(null, { status: 303, headers });
 }
