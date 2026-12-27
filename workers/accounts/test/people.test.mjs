@@ -35,7 +35,7 @@ test('moderator is read-only; member, tester and anonymous visitors get 403', as
       await new Store(f.env.IDENTITY, f.env.GITHUB_ALLOWED_IDS).signIn('github', profile, sha(token), f.now, f.now);
       const adminCsrf = await f.csrf(); f.sid = '__Host-acct_sid=' + token;
       const response = await f.admin(); assert.equal(response.status, role === 'moderator' ? 200 : 403);
-      if (role === 'moderator') { const html = await response.text(); assert.match(html, /Read-only/); assert.doesNotMatch(html, /method="post"/); }
+      if (role === 'moderator') { const html = await response.text(); assert.match(html, /You can view roles/); assert.doesNotMatch(html, /method="post"/); }
       const write = await f.admin('/admin/people/change', { method: 'POST', body: new URLSearchParams({ csrf: adminCsrf, github_id: '12345', role: 'member', reason: 'Attempt' }) });
       assert.equal(write.status, 403);
       f.sid = ''; assert.equal((await f.admin()).status, 403);

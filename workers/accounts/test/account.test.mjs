@@ -44,7 +44,7 @@ test('account page escapes profile/identity/device metadata, lists all clients, 
     assert.equal(/<(script|img|iframe|svg)\b/.test(html),false);
     assert.equal(response.headers.get('Referrer-Policy'),'same-origin');assert.match(response.headers.get('Content-Security-Policy'),/form-action 'self'$/);
     assert.equal(response.headers.get('Cache-Control'),'no-store');assert.ok(all.every(x=>x.fields.csrf));assert.equal(all.length,6);
-    assert.match(html,/This session/);assert.match(html,/Last used/);assert.match(html,/not available yet/);
+    assert.match(html,/This session/);assert.match(html,/Last used/);assert.match(html,/You can’t export your data or delete your account yet/);
   } finally {f.close();}
 });
 
@@ -263,7 +263,7 @@ test('dashboard buttons reflect exact step-up lifetime and last-identity rules, 
       for(const [path,label] of [['/account/export','Request data export'],['/account/delete','Delete account']])assert.deepEqual(b.find(x=>x.path===path),{path,label,disabled:true});
       assert.equal(b.some(x=>x.path==='/account/sessions/revoke-all'),false);
       for(const x of b.filter(x=>x.path==='/account/sessions/revoke'))assert.deepEqual(x,{path:'/account/sessions/revoke',disabled:false,label:'Sign out'});
-      assert.match(html,fresh?/Identity verified\. You can manage links for ten minutes after verification\./:/Verify with GitHub to change your linked accounts\./);
+      assert.match(html,fresh?/Identity verified\. You can link or unlink accounts for ten minutes after verification\./:/Verify with GitHub to change your linked accounts\./);
       assert.match(html,/2033-05-18 03:33:20 UTC/);assert.match(html,/Unknown device/);assert.match(html,/Not recorded/);
       assert.equal((html.match(/This session/g)||[]).length,1);assert.match(html,/<th scope="row">Accounts<\/th>/);
     }
@@ -277,7 +277,7 @@ test('dashboard buttons reflect exact step-up lifetime and last-identity rules, 
 test('management outcomes render explicit explanations, navigation and cookie clearing',async()=>{
   const f=await setup();try{
     const unsigned=await f.call('/account');assert.equal(unsigned.status,303);assert.equal(unsigned.headers.get('Location'),'/login');assert.match(unsigned.headers.get('Set-Cookie'),/__Host-acct_sid=;.*Max-Age=0/);
-    const flow=await f.manage();assert.equal(flow.response.headers.get('Content-Type'),'text/html; charset=utf-8');assert.match(flow.html,/Choose a GitHub account already linked to this Synthetos account to verify your identity\./);
+    const flow=await f.manage();assert.equal(flow.response.headers.get('Content-Type'),'text/html; charset=utf-8');assert.match(flow.html,/Verify your identity with GitHub\. Choose an account linked to this Synthetos account\./);
     assert.equal(f.db.prepare("SELECT count(*) n FROM security_audit WHERE event='step_up.started'").get().n,1);
     const cancelled=await f.callback(flow,{error:'access_denied'});assert.equal(cancelled.status,400);assert.equal(cancelled.headers.get('Content-Type'),'text/html; charset=utf-8');assert.match(await cancelled.text(),/Verification was cancelled/);assert.match(cancelled.headers.get('Set-Cookie'),/__Host-acct_manage=;.*Max-Age=0/);
     const invalid=await f.callback(await f.manage(),{error:'other'});assert.equal(invalid.status,400);assert.equal(await invalid.text(),'request_refused');
@@ -285,7 +285,7 @@ test('management outcomes render explicit explanations, navigation and cookie cl
     for(const path of ['/account/export','/account/delete']){const r=await f.post(await f.formFor(path));assert.equal(r.status,501);assert.equal(r.headers.get('Content-Type'),'text/html; charset=utf-8');assert.match(await r.text(),/This feature is not available yet/);}
     const linked=await f.manage('link');assert.match(linked.html,/Choose the GitHub account you want to link\. It must not belong to another Synthetos account\./);assert.equal(f.db.prepare("SELECT count(*) n FROM security_audit WHERE event='identity.link_started'").get().n,1);
     const missing=await f.call('/account/unknown',{headers:{Cookie:f.sid}});assert.equal(missing.status,404);assert.equal(await missing.text(),'Not found.');
-    const fresh=await f.manage();f.profile={id:67890,login:'wrong',name:null,avatar_url:null};const wrong=await f.callback(fresh);assert.equal(wrong.status,403);assert.equal(wrong.headers.get('Content-Type'),'text/html; charset=utf-8');assert.match(await wrong.text(),/This session has been signed out/);
+    const fresh=await f.manage();f.profile={id:67890,login:'wrong',name:null,avatar_url:null};const wrong=await f.callback(fresh);assert.equal(wrong.status,403);assert.equal(wrong.headers.get('Content-Type'),'text/html; charset=utf-8');assert.match(await wrong.text(),/We signed you out of this session/);
   }finally{f.close();}
 });
 test('single-session revocation clears only its own cookie and audits the exact operation',async()=>{
@@ -389,7 +389,9 @@ test('the current session stays first when more than 100 sessions are active', a
       VALUES (?,?,?,'accounts',?,?,?,?,?)`);
     for (let i=1; i<=101; i++) add.run(sha(String(i)), 'extra'+i, f.session.user_id, f.now+i, f.now+i, f.now+500, f.now+1000, f.now+i);
     f.now += 110;
-    const sessions = (await f.dashboard()).forms.filter(form => form.fields.session);
+    const { html, forms } = await f.dashboard();
+    assert.ok(html.includes('This session is first. Below are up to 99 others, most recent first.'));
+    const sessions = forms.filter(form => form.fields.session);
     assert.equal(sessions.length, 100);
     assert.equal(sessions[0].fields.session, f.session.id);
     assert.equal(sessions[1].fields.session, 'extra101');

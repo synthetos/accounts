@@ -43,9 +43,9 @@ export function peoplePage(people: Person[], audit: RoleAudit[], search: string,
     <label>Role<select name="role">${choices('member')}</select></label>
     <label>Reason<input name="reason" required maxlength="500" placeholder="Why grant access?"></label>
     <button type="submit">Add person</button></form></section>`;
-  return `<nav class="people-nav"><a href="/account">← Your account</a><a href="#search">Search people</a><a href="#audit">Role audit</a></nav><h2>People &amp; access</h2>
-    <p>${csrf === null ? 'Read-only access. Administrators manage roles.' : 'Manage who can sign in and connect to machines.'}</p>
-    <p class="secondary">Members can save their work. Testers, moderators and admins can connect. Moderators can view this page; admins can manage access.</p>
+  return `<nav class="people-nav"><a href="/account">← Your account</a><a href="#search">Search people</a><a href="#audit">Role history</a></nav><h2>People &amp; access</h2>
+    <p>${csrf === null ? 'You can view roles. Only admins can change them.' : 'Manage who can sign in and connect to machines.'}</p>
+    <p class="secondary">Members can save their work. Testers, moderators and admins can connect. Moderators can view this page. Admins can manage access.</p>
     ${add}<section><h3 id="search" tabindex="-1">People</h3><form method="get" action="/admin/people" class="search-form">
     <label>GitHub username or ID<input type="search" name="q" maxlength="40" value="${e(search)}" placeholder="@username or GitHub ID"></label>
     <label>Current role<select name="role"><option value="">All roles</option>${roles}<option value="none"${filter.role === 'none' ? ' selected' : ''}>No access</option></select></label>
@@ -54,7 +54,7 @@ export function peoplePage(people: Person[], audit: RoleAudit[], search: string,
     <thead><tr><th scope="col">Person</th><th scope="col">GitHub ID</th><th scope="col">Current role</th>${csrf === null ? '' : '<th scope="col">Change access</th>'}</tr></thead>
     <tbody>${people.slice(0, PEOPLE_PAGE_SIZE).map(person => personRow(person, csrf)).join('') || `<tr><td colspan="${csrf === null ? 3 : 4}">No people found.</td></tr>`}</tbody></table></div>
     ${pagination(search, filter, people.length > PEOPLE_PAGE_SIZE)}</section>
-    <section><h3 id="audit" tabindex="-1">Role audit</h3><div class="table-scroll people-table"><table><caption>Latest 100${search ? ' matching' : ''} changes (UTC).</caption>
+    <section><h3 id="audit" tabindex="-1">Role history</h3><div class="table-scroll people-table"><table><caption>Latest 100${search ? ' matching' : ''} changes (UTC).</caption>
     <thead><tr><th scope="col">When</th><th scope="col">Person</th><th scope="col">Change</th><th scope="col">Changed by</th><th scope="col">Reason</th></tr></thead>
     <tbody>${audit.map(auditRow).join('') || '<tr><td colspan="5">No changes recorded.</td></tr>'}</tbody></table></div></section>`;
 }

@@ -68,3 +68,28 @@ test('expired confirmation and missing sign-in cookie each return to a fresh for
     await recovery(await f.admin('/login', init), 403, /Sign-in did not start/, '/login');
   } finally { f.close(); }
 });
+
+test('browser fallback copy stays off protocol routes and plain responses', async t => {
+  const f = await adminFixture();
+  t.after(f.close);
+  const browser = path => f.call(path, { headers: html });
+  const api = async path => (await f.call(path, { headers: { Accept: 'application/json' } })).text();
+  await recovery(await browser('/auth/github/callback?state=private-value'), 400, /We couldn’t complete this request/, '/account');
+  assert.equal(await api('/auth/github/callback'), 'request_refused');
+  await recovery(await f.admin('/admin/people?page=0', { headers: html }), 400, /role filter and page number/, '/admin/people');
+  f.failure = true;
+  const flow = await f.start();
+  const failure = await f.call('/auth/github/callback?state=' + flow.state + '&code=fixture-code',
+    { headers: { ...html, Cookie: flow.cookie } });
+  await recovery(failure, 502, /Sign-in is unavailable/, '/login');
+  assert.equal(await (await f.callback(await f.start())).text(), 'sign_in_unavailable');
+  f.env.IDENTITY = undefined;
+  await recovery(await browser('/account'), 503, /Accounts is unavailable/, '/account');
+  assert.equal(await api('/account'), 'service_unavailable');
+  assert.equal(await (await browser('/jwks')).text(), 'service_unavailable');
+  assert.deepEqual(await (await browser('/token')).json(), { error: 'server_error' });
+  f.env.AUTH_ENABLED = 'false';
+  assert.match(await (await browser('/login')).text(), /Sign-in is turned off/);
+  assert.equal(await api('/login'), 'Identity service is not enabled.');
+  assert.equal(await (await browser('/token')).text(), 'Identity service is not enabled.');
+});

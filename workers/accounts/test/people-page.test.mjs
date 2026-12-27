@@ -50,7 +50,7 @@ test('moderators have no mutation forms or change-access column', () => {
   assert.doesNotMatch(page(null), /method="post"|name="csrf"|aria-label="Role for|name="reason"|Change access|Add person/);
 });
 
-for (const [csrf, expected] of [[null, 'Read-only access. Administrators manage roles.'], ['token', 'Manage who can sign in and connect to machines.']]) {
+for (const [csrf, expected] of [[null, 'You can view roles. Only admins can change them.'], ['token', 'Manage who can sign in and connect to machines.']]) {
   test(`page explains ${csrf === null ? 'read-only' : 'admin'} access`, () => {
     assert.ok(page(csrf).includes(`<p>${expected}</p>`));
   });

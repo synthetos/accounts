@@ -51,7 +51,7 @@ export async function account(request: Request, env: Env, provider: IdentityProv
       const accepted = await db.finishStepUp(hash, flow, provider.name, profile.subject, finishedAt);
       if (!accepted) {
         headers.append('Set-Cookie', clearHostCookie(SID, 'Lax'));
-        return { body: '<p>That GitHub account is not linked to this account. This session has been signed out. <a href="/login">Sign in again</a>.</p>', status: 403, headers, html: true };
+        return { body: '<p>That GitHub account isn’t linked to this Synthetos account. We signed you out of this session. <a href="/login">Sign in again</a>.</p>', status: 403, headers, html: true };
       }
     } else {
       await db.finishLink(hash, flow, provider.name, profile, finishedAt);
@@ -99,7 +99,7 @@ export async function account(request: Request, env: Env, provider: IdentityProv
   // A hyperlink avoids Chromium's form-action check on a form submission's redirect chain.
   // This response has no form and uses no-referrer; /account never gains a GitHub form-action exception.
   return { status: 200, html: true, headers: { 'Set-Cookie': hostCookie(NONCE, nonce, { sameSite: 'Lax', maxAge: 600 }) },
-    body: `<p>${purpose === 'step_up' ? 'Choose a GitHub account already linked to this Synthetos account to verify your identity.' : 'Choose the GitHub account you want to link. It must not belong to another Synthetos account.'}</p><p><a href="${escapeHtml(destination)}" rel="noreferrer">Continue to GitHub</a></p><p><a href="/account">Your account</a></p>` };
+    body: `<p>${purpose === 'step_up' ? 'Verify your identity with GitHub. Choose an account linked to this Synthetos account.' : 'Choose the GitHub account you want to link. It must not belong to another Synthetos account.'}</p><p><a href="${escapeHtml(destination)}" rel="noreferrer">Continue to GitHub</a></p><p><a href="/account">Your account</a></p>` };
 }
 
 async function accountPage(db: AccountStore, hash: string, now: number, session: AccountSession, formKey: CryptoKey): Promise<AccountResponse> {
@@ -125,20 +125,20 @@ async function accountPage(db: AccountStore, hash: string, now: number, session:
       <a class="all-sessions" href="/account/sessions/confirm">Sign out everywhere</a></div>
       <a class="skip-sessions" href="#settings">Skip to account settings</a>
       <div class="table-scroll" role="region" aria-label="Session list" tabindex="0"><table><thead><tr><th scope="col">App</th><th scope="col">Device</th><th scope="col">Last used</th><th scope="col">Signed in</th><th scope="col">Country</th><th scope="col">Action</th></tr></thead><tbody>${sessions.join('')}</tbody></table></div>
-      ${sessions.length === 100 ? '<p>This session comes first. Up to 99 others follow by last use.</p>' : ''}
+      ${sessions.length === 100 ? '<p>This session is first. Below are up to 99 others, most recent first.</p>' : ''}
       <p class="secondary">Signing out does not stop a running machine. Pause, Stop and recovery controls remain available.</p>
     </section>
     <div class="settings" id="settings" tabindex="-1">
       <details><summary>Linked accounts</summary><ul>${identities.join('')}</ul>
-        <p>${fresh ? 'Identity verified. You can manage links for ten minutes after verification.' : 'Verify with GitHub to change your linked accounts.'}</p>
+        <p>${fresh ? 'Identity verified. You can link or unlink accounts for ten minutes after verification.' : 'Verify with GitHub to change your linked accounts.'}</p>
         <div class="actions">${await form('/account/step-up', 'step_up', 'Verify with GitHub')}
         ${await form('/account/identities/link', 'link', 'Link another GitHub account', undefined, !fresh)}</div>
         <p>Keep at least one account linked. Linking does not merge accounts.</p>
       </details>
       <details><summary>Your data</summary>
-        <p>Export and deletion are not available yet.</p>
+        <p>You can’t export your data or delete your account yet.</p>
         <div class="actions">${await form('/account/export', 'export', 'Request data export', undefined, true)}${await form('/account/delete', 'delete', 'Delete account', undefined, true)}</div>
-        <p>We keep security audit records for at least one year. Posts on GitHub stay there.</p>
+        <p>We keep records of security events for at least one year. Posts on GitHub stay there.</p>
       </details>
     </div></div>` };
 }

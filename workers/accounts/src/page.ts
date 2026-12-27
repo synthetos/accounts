@@ -8,7 +8,7 @@ export function signInProblem(path: string, status: number, message: string): st
     return page('<section class="signin"><h2>Access denied</h2><p>Only admins and moderators can view People. Check which account you’re using.</p><a href="/account">Your account</a></section>');
   }
   if (path === '/admin/people' && status === 400 && message === 'request_refused') {
-    return page('<section class="signin"><h2>Check your search</h2><p>Enter one GitHub username or ID. Use up to 39 letters, numbers or hyphens.</p><a href="/admin/people">Back to People</a></section>');
+    return page('<section class="signin"><h2>Check your search</h2><p>Check your search, role filter and page number. Use up to 39 letters, numbers or hyphens for the GitHub username or ID.</p><a href="/admin/people">Back to People</a></section>');
   }
   if (path === '/auth/github/callback' && status === 403 && message === 'This GitHub account has not been invited. Accounts are invite-only for now.') {
     return page('<section class="signin"><h2>Invitation required</h2><p>This GitHub account has not been invited. Sign in with the invited GitHub account. If you started in Run, try again there.</p><a href="/login">Try another GitHub account</a></section>');
