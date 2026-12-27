@@ -58,7 +58,7 @@ test('removal revokes every client and cannot be bypassed by allowlist or open s
     assert.equal(await store.validate(sha(token), f.now), null);
     assert.equal(f.db.prepare('SELECT count(*) n FROM sessions WHERE user_id=? AND revoked_at IS NULL').get(session.user_id).n, 0);
     for (const allowed of ['[]', '["45678"]']) await assert.rejects(new Store(f.env.IDENTITY, allowed, true)
-      .signIn('github', profile, sha(randomToken()), f.now, f.now), /Access requires a role/);
+      .signIn('github', profile, sha(randomToken()), f.now, f.now), /has not been invited/);
     assert.equal((await f.change('45678', 'member')).status, 303);
     assert.equal(await store.validate(sha(token), f.now), null);
     await store.signIn('github', profile, sha(randomToken()), f.now, f.now);

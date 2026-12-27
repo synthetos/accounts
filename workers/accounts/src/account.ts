@@ -57,8 +57,12 @@ export async function account(request: Request, env: Env, provider: IdentityProv
     return { body: null, status: 303, headers };
   }
   const session = hash ? await new Store(env.IDENTITY).validate(hash, now) : null;
-  if (session === null || hash === null) return { body: null, status: request.method === 'GET' ? 303 : 401,
-    headers: { Location: '/login', 'Set-Cookie': clearHostCookie(SID, 'Lax') } };
+  if (session === null || hash === null) {
+    const headers = { Location: '/login', 'Set-Cookie': clearHostCookie(SID, 'Lax') };
+    if (request.method === 'GET') return { body: null, status: 303, headers };
+    return { body: '<p>Your session has ended. No changes were made. <a href="/login">Sign in again</a>.</p>',
+      status: 401, headers, html: true };
+  }
   if ((url.pathname === '/' || url.pathname === '/account') && request.method === 'GET') {
     return accountPage(db, hash, now, session, formKey);
   }
@@ -111,7 +115,7 @@ async function accountPage(db: AccountStore, hash: string, now: number, session:
     ${await form('/account/identities/link', 'link', 'Link another GitHub account', undefined, !fresh)}
     <p>You cannot unlink your last identity. Linking an identity already used by someone else never merges accounts.</p>
     <h2>Active sessions</h2><p>Up to 100 most recent active sessions, across all Synthetos products.</p>
-    <table><caption>Your active sessions</caption><thead><tr><th scope="col">Product</th><th scope="col">Created</th><th scope="col">Last active</th><th scope="col">Device</th><th scope="col">Country</th><th scope="col">Action</th></tr></thead><tbody>${sessions.join('')}</tbody></table>
+    <div class="table-scroll" role="region" aria-label="Active sessions" tabindex="0"><table><caption>Your active sessions</caption><thead><tr><th scope="col">Product</th><th scope="col">Created</th><th scope="col">Last active</th><th scope="col">Device</th><th scope="col">Country</th><th scope="col">Action</th></tr></thead><tbody>${sessions.join('')}</tbody></table></div>
     ${await form('/account/sessions/revoke-all', 'revoke_all', 'Sign out everywhere')}
     <p>Signing out does not stop a running machine. Pause, Stop and recovery controls remain available.</p>
     <h2>Your data</h2><p>Full data export and account deletion are not available yet. Both will require a fresh identity verification.</p>

@@ -54,7 +54,8 @@ export async function signInRoutes(request: Request, origin: string, store: Stor
     }
     const nonce = randomToken();
     const csrf = await createFormToken(formKey, nonce, `login:${returnTo}`, now);
-    return response(page(`${await runCue(flow, origin, stateKey)}<p>Sign in with your Synthetos GitHub account.</p><form method="post" action="/login"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"><button type="submit">Sign in with GitHub</button></form>`),
+    const access = store.openSignup ? '' : ' Accounts are invite-only for now.';
+    return response(page(`${await runCue(flow, origin, stateKey)}<p>Sign in with your GitHub account.${access}</p><form method="post" action="/login"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><input type="hidden" name="return_to" value="${escapeHtml(returnTo)}"><button type="submit">Sign in with GitHub</button></form>`),
       200, { 'Set-Cookie': hostCookie(PREAUTH, nonce, { sameSite: 'Lax', maxAge: 600 }) }, true, true);
   }
   if (url.pathname === '/login' && request.method === 'POST') {

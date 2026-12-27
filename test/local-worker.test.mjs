@@ -48,7 +48,7 @@ test('built Worker completes GitHub/OIDC login and enforces named RPC binding, s
     const deniedStart=await mf.dispatchFetch(`${origin}/login`,{method:'POST',redirect:'manual',headers:{Cookie:deniedPage.headers.get('Set-Cookie').split(';')[0],Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf:deniedCsrf,return_to:'/'}).toString()});
     const deniedUrl=new URL(deniedStart.headers.get('Location'));f.challenge=deniedUrl.searchParams.get('code_challenge');
     const denied=await mf.dispatchFetch(`${origin}/auth/github/callback?state=${deniedUrl.searchParams.get('state')}&code=denied`,{headers:{Cookie:deniedStart.headers.get('Set-Cookie').split(';')[0]},redirect:'manual'});
-    assert.equal(denied.status,403);assert.equal(await denied.text(),'Access requires a role. Contact an administrator.');assert.equal(denied.headers.get('Set-Cookie'),null);
+    assert.equal(denied.status,403);assert.equal(await denied.text(),'This GitHub account has not been invited. Accounts are invite-only for now.');assert.equal(denied.headers.get('Set-Cookie'),null);
     assert.equal((await db.prepare("SELECT count(*) n FROM security_audit WHERE event='sign_in.denied'").first()).n,1);
     assert.equal((await db.prepare('SELECT count(*) n FROM users').first()).n,1);
 
