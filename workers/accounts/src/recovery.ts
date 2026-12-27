@@ -19,15 +19,32 @@ export function formProblem(request: Request, path: string, status: number, reas
     return problem('<h2>This row changed</h2><p>Check the current role before making another change.</p><a href="/admin/people">Back to People</a>');
   }
   if (people && status === 403 && reason === 'Access denied.') {
-    return problem('<h2>Access denied</h2><p>Check your sign-in and admin access before trying again.</p><a href="/account">Your account</a>');
+    return problem('<h2>Access denied</h2><p>Check that you’re signed in as an admin. Then try again.</p><a href="/account">Your account</a>');
   }
   if (status !== 403) return null;
   if (path === '/login' && (reason === 'csrf_denied' || reason === 'request_refused')) {
     return problem('<h2>Sign-in did not start</h2><p>This form may have expired. If you started in Run, try again there.</p><a href="/login">Sign in again</a>');
   }
   if (reason !== 'csrf_denied') return null;
-  const title = '<h2>Changes not saved</h2><p>This form may have expired. Open a fresh page and try again.</p>';
+  const title = `<h2>Changes not saved</h2><p>This form may have expired. Return to ${people ? 'People' : 'your account'} and try again.</p>`;
   if (people) return problem(title + '<a href="/admin/people">Back to People</a>');
   if (path.startsWith('/account/')) return problem(title + '<a href="/account">Your account</a>');
   return null;
+}
+
+// Keep protocol routes and non-HTML responses on their existing error contracts.
+export function browserFallback(request: Request, status: number, reason: string): Response | null {
+  if (!browser(request)) return null;
+  const { pathname } = new URL(request.url);
+  if (!['/', '/login', '/account', '/admin/people', '/auth/github/callback'].includes(pathname) &&
+    !pathname.startsWith('/account/') && !pathname.startsWith('/admin/people/') && !pathname.startsWith('/authorize/resume/')) return null;
+  let body: string;
+  switch (reason) {
+    case 'disabled': body = '<h2>Sign-in is turned off.</h2>'; break;
+    case 'request_refused': body = '<h2>We couldn’t complete this request.</h2><a href="/account">Your account</a>'; break;
+    case 'sign_in_unavailable': body = '<h2>Sign-in is unavailable.</h2><p>Try again later.</p><a href="/login">Sign in again</a>'; break;
+    case 'service_unavailable': body = '<h2>Accounts is unavailable.</h2><p>Try again later.</p><a href="/account">Your account</a>'; break;
+    default: return null;
+  }
+  return response(page(`<section class="signin">${body}</section>`), status, {}, true);
 }

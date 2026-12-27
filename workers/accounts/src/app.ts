@@ -8,7 +8,7 @@ import { response } from './http.ts';
 import { signInRoutes } from './sign-in.ts';
 import { githubWebhook } from './github-webhook.ts';
 import { people } from './people.ts';
-import { formProblem, missingPage } from './recovery.ts';
+import { browserFallback, formProblem, missingPage } from './recovery.ts';
 import { page, accountStyles, signInProblem } from './page.ts';
 import type { ProviderProfile } from '../../../packages/idp/src/index.ts';
 import { account } from './account.ts';
@@ -36,7 +36,7 @@ export function createApp(deps: { provider?: IdentityProvider; now?: () => numbe
   return {
     async fetch(request: Request, env: Env = {}): Promise<Response> {
       try {
-        if (env.AUTH_ENABLED !== 'true') return response('Identity service is not enabled.', 503,
+        if (env.AUTH_ENABLED !== 'true') return browserFallback(request, 503, 'disabled') ?? response('Identity service is not enabled.', 503,
           new URL(request.url).pathname === '/token' ? { Pragma: 'no-cache' } : {});
         const origin = env.ACCOUNT_ORIGIN ?? '';
         check(new URL(origin).origin === origin && origin.startsWith('https://'), 503, 'service_unavailable');
@@ -96,11 +96,13 @@ export function createApp(deps: { provider?: IdentityProvider; now?: () => numbe
             const html = signInProblem(new URL(request.url).pathname, error.status, error.message);
             if (html) return response(html, error.status, {}, true);
           }
-          return formProblem(request, path, error.status, error.message) ?? response(error.message, error.status);
+          return formProblem(request, path, error.status, error.message) ??
+            browserFallback(request, error.status, error.message) ?? response(error.message, error.status);
         }
-        if (error instanceof AuthError) return formProblem(request, path, 403, error.code) ?? response('request_refused', 403);
-        if (error instanceof ProviderError) return response('sign_in_unavailable', 502);
-        return response('service_unavailable', 503);
+        if (error instanceof AuthError) return formProblem(request, path, 403, error.code) ??
+          browserFallback(request, 403, 'request_refused') ?? response('request_refused', 403);
+        if (error instanceof ProviderError) return browserFallback(request, 502, 'sign_in_unavailable') ?? response('sign_in_unavailable', 502);
+        return browserFallback(request, 503, 'service_unavailable') ?? response('service_unavailable', 503);
       }
     },
   };

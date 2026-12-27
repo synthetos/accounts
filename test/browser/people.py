@@ -70,7 +70,7 @@ with sync_playwright() as p:
     page.get_by_role('button', name='Add person', exact=True).click()
     page.wait_for_load_state('networkidle')
     assert page.locator('tbody th').filter(has_text='@taylor-workshop').count() == 2, (page.url, page.locator('body').inner_text())
-    page.get_by_label('Search by GitHub username or ID').fill('89012')
+    page.get_by_label('GitHub username or ID', exact=True).fill('89012')
     page.get_by_role('button', name='Search', exact=True).click()
     page.wait_for_load_state('networkidle')
     assert page.locator('.role-form').count() == 1
@@ -84,7 +84,7 @@ with sync_playwright() as p:
     page.goto(origin + '/admin/people')
     page.wait_for_load_state('networkidle')
     assert page.locator('form[method="post"]').count() == 0
-    assert page.get_by_text('Read-only access. Administrators manage roles.').count() == 1
+    assert page.get_by_text('You can view roles. Only admins can change them.').count() == 1
     page.screenshot(path=str(screens / 'accounts-people-moderator.png'), full_page=True)
     assert not failures, failures
     browser.close()
