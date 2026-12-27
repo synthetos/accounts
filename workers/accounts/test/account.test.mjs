@@ -405,3 +405,39 @@ test('the sessions table has a keyboard shortcut to settings and labels for narr
     assert.match(html, /at least one year/);
   } finally { f.close(); }
 });
+
+test('the dashboard distinguishes linked providers and displays their labels as text', async () => {
+  const f = await setup();
+  try {
+    f.db.prepare('INSERT INTO identities(id,user_id,provider,provider_subject,login,linked_at) VALUES(?,?,?,?,?,?)')
+      .run('other-id', f.session.user_id, 'Other & Co', '456', '<second>', f.now);
+    const { html } = await f.dashboard();
+    assert.match(html, /GitHub: @fixture-user/);
+    assert.match(html, /Other &amp; Co: @&lt;second&gt; \(ID 456\)/);
+    assert.doesNotMatch(html, /<second>/);
+  } finally { f.close(); }
+});
+
+test('unlinking the sign-in identity clears the current session and sends the next visit to login', async () => {
+  const f = await setup();
+  try {
+    await f.verify();
+    f.db.prepare('INSERT INTO identities(id,user_id,provider,provider_subject,login,linked_at) VALUES(?,?,?,?,?,?)')
+      .run('second-id', f.session.user_id, 'github', '456', 'second', f.now);
+    const unlink = (await f.dashboard()).forms.find(form => form.fields.identity === f.session.sign_in_identity_id);
+    const response = await f.post(unlink);
+    assert.equal(response.status, 303);
+    assert.match(response.headers.get('set-cookie'), /__Host-acct_sid=;.*Max-Age=0/);
+    const next = await f.call('/account', { headers: { Cookie: f.sid } });
+    assert.equal(next.headers.get('location'), '/login');
+  } finally { f.close(); }
+});
+
+test('an obsolete account action returns not found and leaves the dashboard available', async () => {
+  const f = await setup();
+  try {
+    const result = await f.call('/account/obsolete', { method: 'POST', headers: { Cookie: f.sid } });
+    assert.equal(result.status, 404);
+    assert.match((await f.dashboard()).html, /This session/);
+  } finally { f.close(); }
+});
