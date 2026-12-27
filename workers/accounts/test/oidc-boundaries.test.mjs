@@ -74,9 +74,13 @@ test('binding calls fail closed without enablement, database or an exact trusted
 test('confidential exchange refuses wrong grant and extra or duplicate parameters without consuming the code',async()=>{
   const f=await setup();try{
     const flow=await f.authorize('forum-synthetos');
-    for(const patch of [{grant_type:'refresh_token'},{extra:'injected'}])assert.equal((await f.forumExchange(flow,patch)).status,400);
+    for(const [patch,error] of [[{grant_type:'refresh_token'},'unsupported_grant_type'],[{extra:'injected'},'invalid_request']]){
+      const result=await f.forumExchange(flow,patch);
+      assert.equal(result.status,400);assert.deepEqual(await result.json(),{error});
+    }
     const body=new URLSearchParams({grant_type:'authorization_code',code:flow.code,code_verifier:flow.pkce.verifier,redirect_uri:forumRedirect});body.append('grant_type','authorization_code');
-    assert.equal((await f.call('/token',{method:'POST',headers:{Authorization:`Basic ${btoa('forum-synthetos:forum-secret')}`,'Content-Type':'application/x-www-form-urlencoded'},body})).status,400);
+    const duplicate=await f.call('/token',{method:'POST',headers:{Authorization:`Basic ${btoa('forum-synthetos:forum-secret')}`,'Content-Type':'application/x-www-form-urlencoded'},body});
+    assert.equal(duplicate.status,400);assert.deepEqual(await duplicate.json(),{error:'invalid_request'});
     assert.equal(f.db.prepare('SELECT used_at FROM auth_codes').get().used_at,null);
     const result=await(await f.forumExchange(flow)).json();assert.equal(result.expires_in,43200);
     assert.equal(f.db.prepare("SELECT shared_computer FROM sessions WHERE client='forum-synthetos'").get().shared_computer,0);

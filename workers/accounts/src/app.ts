@@ -35,7 +35,8 @@ export function createApp(deps: { provider?: IdentityProvider; now?: () => numbe
   return {
     async fetch(request: Request, env: Env = {}): Promise<Response> {
       try {
-        if (env.AUTH_ENABLED !== 'true') return response('Identity service is not enabled.', 503);
+        if (env.AUTH_ENABLED !== 'true') return response('Identity service is not enabled.', 503,
+          new URL(request.url).pathname === '/token' ? { Pragma: 'no-cache' } : {});
         const origin = env.ACCOUNT_ORIGIN ?? '';
         check(new URL(origin).origin === origin && origin.startsWith('https://'), 503, 'service_unavailable');
         const url = new URL(request.url);
@@ -71,10 +72,21 @@ export function createApp(deps: { provider?: IdentityProvider; now?: () => numbe
         return response('Not found.', 404);
       } catch (error) {
         // Never log the request, URL, upstream error, token, code, state or cookie.
-        if (['/token','/introspect'].includes(new URL(request.url).pathname)) {
+        const path = new URL(request.url).pathname;
+        if (path === '/token' || path === '/introspect') {
           const status = error instanceof HttpError ? error.status : error instanceof AuthError ? 400 : 503;
-          const code = status === 401 ? 'invalid_client' : status === 429 ? 'rate_limited' : status >= 500 ? 'server_error' : new URL(request.url).pathname === '/introspect' ? 'invalid_request' : 'invalid_grant';
-          return response(JSON.stringify({ error: code }), status, { 'Content-Type': 'application/json', ...(status === 401 ? { 'WWW-Authenticate': 'Basic realm="accounts"' } : {}), ...(status === 429 ? { 'Retry-After': '60' } : {}) });
+          let code = 'invalid_request';
+          if (status === 401) code = 'invalid_client';
+          else if (status === 429) code = 'rate_limited';
+          else if (status >= 500) code = 'server_error';
+          else if (path === '/token' && error instanceof HttpError &&
+            (error.message === 'unsupported_grant_type' || error.message === 'invalid_grant')) code = error.message;
+          return response(JSON.stringify({ error: code }), status, {
+            'Content-Type': 'application/json',
+            ...(path === '/token' ? { Pragma: 'no-cache' } : {}),
+            ...(status === 401 ? { 'WWW-Authenticate': 'Basic realm="accounts"' } : {}),
+            ...(status === 429 ? { 'Retry-After': '60' } : {}),
+          });
         }
         if (error instanceof HttpError) return response(error.message, error.status);
         if (error instanceof AuthError) return response('request_refused', 403);
