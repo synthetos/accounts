@@ -33,3 +33,13 @@ test('path spelling, protected subtrees and method checks stay distinct', async 
     assert.equal(res.headers.get('x-frame-options'), 'DENY');
   }
 });
+
+test('HEAD finishes without sending a login page body', { timeout: 2000 }, async t => {
+  const f = fixture();
+  t.after(f.close);
+  const res = await f.call('/login', { method: 'HEAD' });
+  assert.equal(res.status, 404);
+  assert.equal(res.body, null);
+  assert.equal(await res.text(), '');
+  assert.equal((await f.call('/login')).status, 200);
+});
