@@ -443,3 +443,22 @@ test('an obsolete account action returns not found and leaves the dashboard avai
     assert.match((await f.dashboard()).html, /This session/);
   } finally { f.close(); }
 });
+
+test('an open Linked accounts form explains when verification has expired', async t => {
+  const f = await setup();
+  t.after(f.close);
+  await f.verify();
+  f.now += 590;
+  const form = await f.formFor('/account/identities/link');
+  f.now += 11;
+  const plain = await f.post(form);
+  assert.equal(plain.status, 403);
+  assert.equal(await plain.text(), 'step_up_required');
+  const browser = await f.post(form, {}, { Accept: 'text/html' });
+  assert.equal(browser.status, 403);
+  assert.match(browser.headers.get('content-type'), /^text\/html/);
+  const html = await browser.text();
+  assert.match(html, /Verify with GitHub/);
+  assert.match(html, /href="\/account#settings"/);
+  assert.doesNotMatch(html, /<form|step_up_required/);
+});
