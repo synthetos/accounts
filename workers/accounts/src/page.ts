@@ -1,20 +1,38 @@
+import { jsx } from 'hono/jsx';
+
 /** Shared, script-free account page shell. CSS follows the browser's light/dark preference. */
 export function page(content: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Synthetos Accounts</title><link rel="stylesheet" href="/assets/accounts.css"></head><body><main><header><h1>Synthetos <span>Accounts</span></h1></header>${content}</main></body></html>`;
 }
+const links = {
+  account: ['/account', 'Your account'],
+  settings: ['/account#settings', 'Your account'],
+  people: ['/admin/people', 'Back to People'],
+  login: ['/login', 'Sign in again'],
+  switchUser: ['/login', 'Try another GitHub account'],
+} as const;
+
+export function notice(title: string, detail?: string, target?: keyof typeof links): string {
+  const link = target && links[target];
+  return page(String(jsx('section', { class: 'signin' },
+    jsx('h2', null, title),
+    detail && jsx('p', null, detail),
+    link && jsx('a', { href: link[0] }, link[1]))));
+}
+
 /** Browser-only recovery text. Never echo a callback URL, state or provider message. */
 export function signInProblem(path: string, status: number, message: string): string | null {
   if (path === '/admin/people' && status === 403 && message === 'Access denied.') {
-    return page('<section class="signin"><h2>Access denied</h2><p>Only admins and moderators can view People. Check which account you’re using.</p><a href="/account">Your account</a></section>');
+    return notice('Access denied', 'Only admins and moderators can view People. Check which account you’re using.', 'account');
   }
   if (path === '/admin/people' && status === 400 && message === 'request_refused') {
-    return page('<section class="signin"><h2>Check your search</h2><p>Check your search, role filter and page number. Use up to 39 letters, numbers or hyphens for the GitHub username or ID.</p><a href="/admin/people">Back to People</a></section>');
+    return notice('Check your search', 'Check your search, role filter and page number. Use up to 39 letters, numbers or hyphens for the GitHub username or ID.', 'people');
   }
   if (path === '/auth/github/callback' && status === 403 && message === 'This GitHub account has not been invited. Accounts are invite-only for now.') {
-    return page('<section class="signin"><h2>Invitation required</h2><p>This GitHub account has not been invited. Sign in with the invited GitHub account. If you started in Run, try again there.</p><a href="/login">Try another GitHub account</a></section>');
+    return notice('Invitation required', 'This GitHub account has not been invited. Sign in with the invited GitHub account. If you started in Run, try again there.', 'switchUser');
   }
   if (path.startsWith('/authorize/resume/') && status === 400 && message === 'request_refused') {
-    return page('<section class="signin"><h2>This sign-in link is unavailable</h2><p>Reopen the app and sign in again.</p><a href="/account">Your account</a></section>');
+    return notice('This sign-in link is unavailable', 'Reopen the app and sign in again.', 'account');
   }
   return null;
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { signInProblem } from '../src/page.ts';
+import { notice, signInProblem } from '../src/page.ts';
 import { browserFallback, missingPage, formProblem } from '../src/recovery.ts';
 
 const request = (path, method = 'GET') => new Request('https://accounts.example.test' + path, {
@@ -28,4 +28,11 @@ test('browser recovery pages retain their exact pre-migration HTML and omit priv
     '8818e4f49dd26f19e4c32e545cb0559cfbb46d81956ba32fa50cf0b0d07091f7',
     '8dbe6f4497235a9ab8fd6942d430ddcb4167fab268a05bfc6a5e1621115ad896',
   ]);
+});
+
+test('a recovery title and explanation render as text', () => {
+  const html = notice('<b>Fail</b>', 'a & b <img>', 'login');
+  assert.match(html, /&lt;b&gt;Fail&lt;\/b&gt;/);
+  assert.match(html, /a &amp; b &lt;img&gt;/);
+  assert.match(html, /href="\/login"/);
 });
