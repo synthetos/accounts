@@ -1,20 +1,12 @@
 // Local-only proxy for the real built Worker. Every upstream provider request is refused.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
-import { realpathSync, readFileSync, readdirSync } from 'node:fs';
-import { resolve, join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { localWorker } from '../support/local-worker.mjs';
 
-const artifactRoot = resolve(process.env.BROWSER_ARTIFACT_DIR ?? 'dist');
-if (!process.env.BROWSER_ARTIFACT_DIR) execFileSync(process.execPath, ['tools/build.mjs']);
-const require = createRequire(realpathSync('ci/deploy-toolchain/node_modules/wrangler/package.json'));
-const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
-const { unstable_splitSqlQuery } = require('wrangler');
-const origin = 'https://accounts.example.test';
-const entry = join(artifactRoot, 'index.js');
-const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]);
-const modules = [entry, ...files(artifactRoot).filter((p) => p.endsWith('.js') && p !== entry)].map((path) => ({ type: 'ESModule', path }));
+const { root: artifactRoot, origin, modules, Miniflare, convertV4MiniflareOptions, unstable_splitSqlQuery } =
+  localWorker(process.env.BROWSER_ARTIFACT_DIR);
 const mf = new Miniflare(convertV4MiniflareOptions({ modules, modulesRoot: artifactRoot, compatibilityDate: '2026-10-01',
   d1Databases: ['IDENTITY'], bindings: { GITHUB_ALLOWED_IDS: JSON.stringify(['12345']), AUTH_ENABLED: 'true', ACCOUNT_ORIGIN: origin, GITHUB_APP_ID: '123456',
     GITHUB_CLIENT_ID: 'fixture-client', GITHUB_CLIENT_SECRET: 'fixture-secret',

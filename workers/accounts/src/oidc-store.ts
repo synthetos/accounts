@@ -1,7 +1,7 @@
 import type { Role } from './roles.ts';
 import { randomToken } from '../../../packages/auth-core/src/index.ts';
 import { check } from './security.ts';
-import type { DatabaseSession, IdentityDatabase, Statement } from './store.ts';
+import { PrimaryStore } from './primary-store.ts';
 
 export interface Client { id: string; kind: 'binding' | 'confidential'; redirect_uris_json: string; secret_hash: string | null }
 export interface Authorization { client: string; redirectUri: string; challenge: string; state: string; nonce: string | null; prompt: 'none' | null }
@@ -21,10 +21,7 @@ const INTROSPECTION_LIMIT = 600;
 const INTROSPECTION_WINDOW = 60;
 
 /** Each instance starts with a primary read; no identity or session cache survives requests. */
-export class OidcStore {
-  private readonly db: DatabaseSession;
-  constructor(database: IdentityDatabase) { this.db = database.withSession('first-primary'); }
-  private q(sql: string, ...args: (string | number | null)[]): Statement { return this.db.prepare(sql).bind(...args); }
+export class OidcStore extends PrimaryStore {
   client(id: string): Promise<Client | null> {
     return this.q('SELECT id,kind,redirect_uris_json,secret_hash FROM oauth_clients WHERE id=?', id).first<Client>();
   }

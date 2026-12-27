@@ -1,7 +1,8 @@
 import { randomToken } from '../../../packages/auth-core/src/index.ts';
 import type { ProviderProfile } from '../../../packages/idp/src/index.ts';
 import { check, HttpError, userId } from './security.ts';
-import type { DatabaseSession, IdentityDatabase, Statement } from './store.ts';
+import { PrimaryStore } from './primary-store.ts';
+import type { Statement } from './store.ts';
 import type { Role } from './roles.ts';
 
 export const PEOPLE_PAGE_SIZE = 25;
@@ -14,10 +15,7 @@ const ADMIN = `EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id JO
   WHERE s.token_hash=? AND s.client='accounts' AND s.revoked_at IS NULL AND s.idle_expires_at>?
   AND s.abs_expires_at>? AND u.status='active' AND r.role='admin')`;
 
-export class RoleStore {
-  private readonly db: DatabaseSession;
-  constructor(database: IdentityDatabase) { this.db = database.withSession('first-primary'); }
-  private q(sql: string, ...args: (string | number | null)[]): Statement { return this.db.prepare(sql).bind(...args); }
+export class RoleStore extends PrimaryStore {
   async people(search: string, { role, page }: PeopleFilter = { role: '', page: 1 }): Promise<Person[]> {
     // Use an inner join for a specific role so SQLite can start at roles_by_role.
     const assigned = role !== '' && role !== 'none';
