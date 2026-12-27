@@ -6,7 +6,15 @@ intercepted through CDP; a closed loopback proxy prevents any missed request fro
 reaching the Internet. The GitHub authorization page is a static stub, and no
 GitHub credentials are used. No production origin, database or secret is involved.
 
-Use the pinned Node/pnpm and installed Wrangler/TypeScript test toolchains.
+Use the pinned Node and pnpm versions. Install the workspace dependencies
+and both CI toolchains from the repository root before running locally.
+
+```sh
+corepack pnpm install --frozen-lockfile --ignore-scripts
+corepack pnpm --dir ci/build-toolchain install --frozen-lockfile --ignore-scripts
+corepack pnpm --dir ci/deploy-toolchain install --frozen-lockfile --ignore-scripts
+```
+
 Python dependencies are wheel-only, pinned and hash checked for the CI Linux
 Python 3.12 and local macOS ARM Python 3.9 environments:
 

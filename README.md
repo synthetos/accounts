@@ -55,7 +55,7 @@ D1 stores only token hashes. Cookies are host-only, Secure and HttpOnly.
 | `clients` | Relying-party registrations per environment (Run's exact callback) |
 | `tools` | Build, deploy preflight, secret provisioning, backups and policy checks |
 | `test` | Local D1/workerd tests and the real-Chromium browser checks |
-| `ci` | Separately pinned build (TypeScript only) and deploy (Wrangler only) toolchains |
+| `ci` | Separately pinned build (TypeScript and esbuild) and deploy (Wrangler only) toolchains |
 | `docs` | Contracts and operations runbooks (below) |
 
 ## Develop and test
@@ -67,6 +67,7 @@ corepack pnpm install --frozen-lockfile --ignore-scripts
 corepack pnpm test         # unit, policy and type-contract tests (network blocked)
 corepack pnpm typecheck
 corepack pnpm lint
+corepack pnpm --dir ci/build-toolchain install --frozen-lockfile --ignore-scripts
 corepack pnpm check:quick  # local checks and build with incremental mutation testing
 ```
 
@@ -78,7 +79,7 @@ node --import ./workers/accounts/test/no-network.mjs --test workers/accounts/tes
 ```
 
 The local D1 tests use the separate pinned Wrangler toolchain. The Worker
-fixture runs the build. From the repository root, run both commands.
+fixture runs the build. From the repository root, install the build tools above, then run both commands.
 
 ```sh
 corepack pnpm --dir ci/deploy-toolchain install --frozen-lockfile --ignore-scripts

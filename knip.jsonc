@@ -1,10 +1,11 @@
 {
   // tools/mutation/run.mjs invokes Stryker's bin file through Node.
   "ignoreDependencies": ["@stryker-mutator/core"],
-  // Local Worker fixtures resolve Wrangler and Miniflare from ci/deploy-toolchain.
   "ignoreIssues": {
-    "test/browser/login-server.mjs": ["unlisted"],
-    "test/support/worker-runtime.mjs": ["unlisted"],
+    // Build imports esbuild from the separate pinned ci/build-toolchain install.
+    "tools/build.mjs": ["unlisted"],
+    // Local Worker fixtures resolve Wrangler and Miniflare from ci/deploy-toolchain.
+    "test/support/local-worker.mjs": ["unlisted"],
     "test/local-worker.test.mjs": ["unlisted"]
   }
 }
