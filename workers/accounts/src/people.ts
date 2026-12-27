@@ -59,7 +59,7 @@ async function directory(url: URL, store: RoleStore, session: AccountSession,
     return { status: 303, body: null, headers: { Location: directoryLocation(peopleQuery(search, previous), receipt) } };
   }
   const csrf = session.role === 'admin' ? await createFormToken(formKey, session.id, 'people', now) : null;
-  const saved = receipt !== null && await store.confirmsChange(receipt, session.user_id, now);
+  const saved = receipt === null ? null : await store.confirmsChange(receipt, session.user_id, now);
   return { status: 200, html: true, form: true,
     body: peoplePage(rows, await store.audit(search), search, { csrf, filter, saved }) };
 }

@@ -8,6 +8,7 @@ import type { Role } from './roles.ts';
 export const PEOPLE_PAGE_SIZE = 25;
 export interface PeopleFilter { role: Role | 'none' | ''; page: number }
 export interface Person { id: string; login: string; githubId: string; name: string; revision: string; role: Role | null }
+export interface SavedChange { login: string; role: Role | null }
 export interface RoleAudit { actor: string | null; login: string; githubId: string; oldRole: Role | null; newRole: Role | null; reason: string; at: number }
 // The indexed audit history is append-only, including removal and regrant in the same second.
 const REVISION = '(SELECT CAST(count(*) AS TEXT) FROM role_audit WHERE user_id=u.id)';
@@ -47,10 +48,10 @@ export class RoleStore extends PrimaryStore {
     search, search, search).first<{ items: string }>();
     return JSON.parse(row?.items ?? '[]') as RoleAudit[];
   }
-  async confirmsChange(id: string, actor: string, now: number): Promise<boolean> {
-    const row = await this.q('SELECT 1 AS saved FROM role_audit WHERE id=? AND actor_id=? AND at BETWEEN ? AND ?',
-      id, actor, now - 60, now).first<{ saved: number }>();
-    return row?.saved === 1;
+  async confirmsChange(id: string, actor: string, now: number): Promise<SavedChange | null> {
+    return this.q(`SELECT COALESCE(i.login,a.github_id) AS login, a.new_role AS role
+      FROM role_audit a LEFT JOIN identities i ON i.provider='github' AND i.provider_subject=a.github_id
+      WHERE a.id=? AND a.actor_id=? AND a.at BETWEEN ? AND ?`, id, actor, now - 60, now).first<SavedChange>();
   }
 
   async change(hash: string, { target, role, reason, now, source }: RoleChange): Promise<string> {
