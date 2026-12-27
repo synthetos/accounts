@@ -338,7 +338,7 @@ test('active sessions scroll inside a labelled region on narrow screens', async 
   const f = await setup();
   try {
     const { html } = await f.dashboard();
-    assert.match(html, /<div class="table-scroll" role="region" aria-label="Active sessions" tabindex="0"><table>/);
+    assert.match(html, /<div class="table-scroll" role="region" aria-label="Session list" tabindex="0"><table>/);
     assert.match(html, /<th scope="col">App<\/th><th scope="col">Device<\/th><th scope="col">Last used/);
   } finally { f.close(); }
 });

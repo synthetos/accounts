@@ -25,22 +25,22 @@ function auditRow(entry: RoleAudit): string {
     <td data-label="Changed by">${entry.actor === null ? 'System' : '@' + e(entry.actor)}</td><td data-label="Reason">${e(entry.reason)}</td></tr>`;
 }
 export function peoplePage(people: Person[], audit: RoleAudit[], search: string, csrf: string | null): string {
-  const add = csrf === null ? '' : `<section><h3>Add a person</h3><p>Look up their GitHub username and grant access to Synthetos.</p>
+  const add = csrf === null ? '' : `<section><h3>Add person</h3><p>Enter a GitHub username. Choose a role and give a reason.</p>
     <form method="post" action="/admin/people/add" class="add-form">${fields(csrf)}
     <label>GitHub username<input name="login" required maxlength="40" placeholder="@username" autocomplete="off"></label>
     <label>Role<select name="role">${choices('member')}</select></label>
-    <label>Reason<input name="reason" required maxlength="500" placeholder="Why are you granting access?"></label>
+    <label>Reason<input name="reason" required maxlength="500" placeholder="Why grant access?"></label>
     <button type="submit">Add person</button></form></section>`;
-  return `<nav class="people-nav"><a href="/account">← Your account</a><a href="#search">Find a person</a><a href="#audit">Role audit</a></nav><h2>People &amp; access</h2>
+  return `<nav class="people-nav"><a href="/account">← Your account</a><a href="#search">Search people</a><a href="#audit">Role audit</a></nav><h2>People &amp; access</h2>
     <p>${csrf === null ? 'Read-only access. Administrators manage roles.' : 'Manage who can sign in and connect to machines.'}</p>
     <p class="secondary">Members can save their work. Testers, moderators and admins can connect. Moderators can view this page; admins can manage access.</p>
     ${add}<section><h3 id="search" tabindex="-1">People</h3><form method="get" action="/admin/people" class="search-form">
-    <label>Search by GitHub username or ID<input type="search" name="q" maxlength="40" value="${e(search)}" placeholder="@username or GitHub ID"></label>
+    <label>GitHub username or ID<input type="search" name="q" maxlength="40" value="${e(search)}" placeholder="@username or GitHub ID"></label>
     <button type="submit">Search</button><a href="/admin/people">Clear</a></form>
     <div class="table-scroll people-table"><table><caption>Up to 100 matching people. The last admin must keep access.</caption>
     <thead><tr><th scope="col">Person</th><th scope="col">GitHub ID</th><th scope="col">Current role</th>${csrf === null ? '' : '<th scope="col">Change access</th>'}</tr></thead>
     <tbody>${people.map(person => personRow(person, csrf)).join('') || `<tr><td colspan="${csrf === null ? 3 : 4}">No people found.</td></tr>`}</tbody></table></div></section>
-    <section><h3 id="audit" tabindex="-1">Role audit</h3><div class="table-scroll people-table"><table><caption>Latest 100 changes${search ? ' for this search' : ''}. Times are in UTC.</caption>
+    <section><h3 id="audit" tabindex="-1">Role audit</h3><div class="table-scroll people-table"><table><caption>Latest 100${search ? ' matching' : ''} changes (UTC).</caption>
     <thead><tr><th scope="col">When</th><th scope="col">Person</th><th scope="col">Change</th><th scope="col">Changed by</th><th scope="col">Reason</th></tr></thead>
     <tbody>${audit.map(auditRow).join('') || '<tr><td colspan="5">No changes recorded.</td></tr>'}</tbody></table></div></section>`;
 }
