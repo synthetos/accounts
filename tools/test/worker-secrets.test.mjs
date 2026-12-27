@@ -85,19 +85,31 @@ test('the plan covers every secret the accounts Worker requires', () => {
   for (const name of Object.keys(PLANS['accounts-staging'])) assert.match(app, new RegExp(`env\\.${name}\\b`));
 });
 
-test('the staging-secrets workflow is manual, staging-only, and gives the token only to the one step', () => {
+test('the staging-secrets workflow is manual, staging-only, and scopes GitHub secrets to accounts-staging', () => {
   const wf = JSON.parse(readFileSync('.github/workflows/staging-secrets.yml', 'utf8'));
   assert.deepEqual(Object.keys(wf.on), ['workflow_dispatch']);
   const job = wf.jobs['set-staging-secrets'];
   assert.equal(job.environment, 'staging');
-  const withToken = job.steps.filter((s) => JSON.stringify(s).includes('CLOUDFLARE_API_TOKEN'));
-  assert.equal(withToken.length, 1);
-  assert.equal(withToken[0].run, 'node tools/worker-secrets.mjs "$WORKER"');
-  assert.equal(withToken[0].env.WORKER, '${{ inputs.worker }}');
   assert.deepEqual(wf.on.workflow_dispatch.inputs.worker.options, Object.keys(PLANS).filter(name => name.endsWith('-staging')));
   assert.equal(wf.on.workflow_dispatch.inputs.worker.type, 'choice');
-  assert.equal(withToken[0].env.GITHUB_CLIENT_SECRET, '${{ secrets.APP_CLIENT_SECRET }}');
-  assert.equal(withToken[0].env.GITHUB_WEBHOOK_SECRET, "${{ inputs.worker == 'accounts-staging' && secrets.APP_WEBHOOK_SECRET || '' }}");
+  assert.equal(job.steps.length, 4);
+  for (const step of job.steps.slice(0, 2)) assert.doesNotMatch(JSON.stringify(step), /secrets/);
+  const [accounts, run] = job.steps.slice(2);
+  const shared = {
+    CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}',
+    CLOUDFLARE_ACCOUNT_ID: '${{ vars.CLOUDFLARE_ACCOUNT_ID }}',
+    WORKER: '${{ inputs.worker }}',
+  };
+  for (const step of [accounts, run]) assert.equal(step.run, 'node tools/worker-secrets.mjs "$WORKER"');
+  assert.equal(accounts.if, "inputs.worker == 'accounts-staging'");
+  assert.deepEqual(accounts.env, {
+    ...shared,
+    GITHUB_CLIENT_SECRET: '${{ secrets.APP_CLIENT_SECRET }}',
+    GITHUB_WEBHOOK_SECRET: '${{ secrets.APP_WEBHOOK_SECRET }}',
+  });
+  assert.equal(run.if, "inputs.worker == 'run-staging'");
+  assert.deepEqual(run.env, shared);
+  for (const scope of [wf, job]) assert.doesNotMatch(JSON.stringify(scope.env ?? {}), /secrets\./);
   assert.doesNotMatch(JSON.stringify(wf), /production/);
 });
 
