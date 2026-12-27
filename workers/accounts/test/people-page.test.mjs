@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { peoplePage } from '../src/people-page.ts';
 
-const person = { id: 'usr_example', githubId: '123', login: 'alice', name: 'Alice', role: 'tester' };
+const person = { id: 'usr_example', revision: '1', githubId: '123', login: 'alice', name: 'Alice', role: 'tester' };
 const event = { actor: 'admin', login: 'alice', githubId: '123', oldRole: 'member', newRole: 'tester', reason: 'Bench access', at: 1_700_000_000 };
 const page = (csrf = 'form-token') => peoplePage([person], [event], '', csrf);
 const options = (html) => [...html.matchAll(/<option value="([^"]+)"( selected)?>([^<]*)<\/option>/g)]
@@ -12,7 +12,7 @@ const roles = ['member', 'tester', 'moderator', 'admin'];
 for (const selected of [...roles, null]) {
   test(`role editor selects only ${selected ?? 'no role'}`, () => {
     const html = peoplePage([{ ...person, role: selected }], [], '', 'csrf');
-    const editor = html.match(/<select name="role" aria-label="Role for @alice">([\s\S]*?)<\/select>/)?.[1] ?? '';
+    const editor = html.match(/<select name="role" aria-label="Role for @alice" required>([\s\S]*?)<\/select>/)?.[1] ?? '';
     assert.deepEqual(options(editor), [
       ...roles.map(value => ({ value, label: value, selected: value === selected })),
       { value: 'remove', label: 'Remove access', selected: false },
