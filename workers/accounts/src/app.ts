@@ -11,6 +11,7 @@ import { utf8 } from '../../../packages/auth-core/src/encoding.ts';
 import { Store, type IdentityDatabase } from './store.ts';
 import { check, HttpError, key } from './security.ts';
 
+import { fontFile, fontPaths, type FontFiles } from './fonts.ts';
 import { response } from './http.ts';
 import { signInRoutes } from './sign-in.ts';
 import { githubWebhook } from './github-webhook.ts';
@@ -39,6 +40,7 @@ export interface Env {
 }
 
 interface Dependencies {
+  fonts?: FontFiles;
   provider?: IdentityProvider;
   now?: () => number;
   lookupPerson?: (login: string) => Promise<ProviderProfile>;
@@ -114,6 +116,11 @@ export function createApp(deps: Dependencies = {}) {
   app.use(responseHeaders);
   app.onError((error, c) => failure(c.req.raw, error));
   app.notFound(c => missingPage(c.req.raw));
+  app.on('GET', fontPaths, (c, next) => {
+    const bytes = fontFile(c.req.path, deps.fonts);
+    if (!bytes) return next();
+    return new Response(bytes, { headers: { 'Content-Type': 'font/woff2' } });
+  });
   app.get('/assets/accounts.css', async (c, next) => {
     // Hono dispatches HEAD through GET, but only a real GET is public.
     if (c.req.raw.method !== 'GET') return next();

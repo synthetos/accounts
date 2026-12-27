@@ -15,6 +15,7 @@ if (result.status !== 0) process.exit(result.status ?? 1);
 await build({
   entryPoints: { index: 'workers/accounts/src/index.ts', 'workers/backup/src/index': 'workers/backup/src/index.ts' },
   outdir: output, bundle: true, format: 'esm', platform: 'neutral', target: 'es2022',
+  loader: { '.woff2': 'binary' },
   external: ['cloudflare:workers'], minify: false, sourcemap: false, legalComments: 'inline',
 });
 cpSync('workers/accounts/wrangler.json', `${output}/wrangler.json`);

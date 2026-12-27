@@ -1,3 +1,4 @@
+import { fontPreload } from '../fonts.ts';
 import type { MiddlewareHandler } from 'hono';
 
 const common = {
@@ -13,7 +14,8 @@ const common = {
 export function secureHeaders(headers: Headers, login = false, form = false) {
   for (const [name, value] of Object.entries(common)) headers.set(name, value);
   // Chromium checks the form's redirect chain. Only the login form can navigate to GitHub.
-  headers.set('Content-Security-Policy', "default-src 'none'; script-src 'none'; base-uri 'none'; frame-ancestors 'none'; style-src 'self'; form-action 'self'" + (login ? ' https://github.com' : ''));
+  headers.set('Content-Security-Policy', "default-src 'none'; script-src 'none'; base-uri 'none'; frame-ancestors 'none'; font-src 'self'; style-src 'self'; form-action 'self'" + (login ? ' https://github.com' : ''));
+  if (headers.get('Content-Type')?.startsWith('text/html')) headers.set('Link', fontPreload);
   // no-referrer on a form document makes its POST Origin null.
   headers.set('Referrer-Policy', form ? 'same-origin' : 'no-referrer');
 }
@@ -33,5 +35,8 @@ export const responseHeaders: MiddlewareHandler = async (c, next) => {
     if (headers.get(name) !== value) headers.set(name, value);
   }
   if (!headers.has('Content-Security-Policy')) secureHeaders(headers);
+  if (res.status === 200 && headers.get('Content-Type') === 'font/woff2') {
+    headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  }
   if (!headers.has('Referrer-Policy')) headers.set('Referrer-Policy', 'no-referrer');
 };

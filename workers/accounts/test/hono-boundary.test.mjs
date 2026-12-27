@@ -34,8 +34,10 @@ function checkBody(node, checker) {
   if (!body) return;
   const type = checker.getTypeAtLocation(body);
   for (const part of type.isUnion() ? type.types : [type]) {
+    // The packaged WOFF2 faces are complete, fixed-size buffers, never streams.
+    if (ts.isNewExpression(node) && checker.typeToString(part) === 'Uint8Array<ArrayBuffer>') continue;
     assert.ok(part.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined),
-      'Expected buffered text or null in ' + node.getText());
+      'Expected buffered text, static bytes or null in ' + node.getText());
   }
 }
 
