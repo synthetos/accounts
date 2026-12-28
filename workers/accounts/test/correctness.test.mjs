@@ -63,7 +63,9 @@ test('removing my own access confirms the saved change and signs me out', async 
   await f.add('admin');
   const saved = await f.change('12345', 'remove');
   assert.equal(saved.status, 200);
-  assert.match(await saved.text(), /Saved\. You removed your access and signed out\./);
+  const html = await saved.text();
+  assert.ok(html.includes('<section class="signin"><h2>Saved</h2><p>You removed your access and are signed out.</p></section>'));
+  assert.doesNotMatch(html, /Sign in again|href="\/login"/);
   assert.equal(cookie(saved, '__Host-acct_sid'), '__Host-acct_sid=');
   assert.equal((await f.admin('/account')).headers.get('Location'), '/login');
 });
@@ -95,6 +97,7 @@ test('wrong, missing and expired GitHub returns offer a fresh start without spen
     const res = await callback(f, first, cookies);
     assert.equal(res.status, 400);
     const text = await res.text();
+    assert.ok(text.includes('<p>Start sign-in again.</p>'));
     assert.match(text, /href="\/login">Start again/);
     assert.ok(!text.includes(first.state));
   }

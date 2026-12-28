@@ -2,7 +2,7 @@ import { clearHostCookie, createFormToken, hashToken, readHostCookie } from '../
 import type { ProviderProfile } from '../../../packages/idp/src/index.ts';
 import type { Env } from './app.ts';
 import type { Guards } from './middleware/guards.ts';
-import { accountMessage } from './account-page.ts';
+import { noticeCard } from './page.ts';
 import type { AccountResponse } from './account.ts';
 import { Store, type AccountSession } from './store.ts';
 import { RoleStore } from './role-store.ts';
@@ -99,7 +99,7 @@ async function save(url: URL, store: RoleStore, { hash, session, now, guards }: 
   check(/^[1-9][0-9]{0,15}$/.test(target) && Number.isSafeInteger(Number(target)));
   const receipt = await store.change(hash, { target, role, reason, now, source: profile ?? single(body, 'revision') });
   if (role === null && await store.removedSelf(receipt, session.user_id)) {
-    return { status: 200, html: true, body: accountMessage('Saved. You removed your access and signed out.', true),
+    return { status: 200, html: true, body: noticeCard('Saved', 'You removed your access and are signed out.'),
       headers: { 'Set-Cookie': clearHostCookie('__Host-acct_sid', 'Lax') } };
   }
   if (mayLoseDirectoryAccess(add, role) && await store.selfDemotion(receipt, session.user_id, now)) {

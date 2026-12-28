@@ -20,12 +20,18 @@ function retryLink(target: { peopleQuery: string } | { switchUser: string }) {
   return ['/login?' + query, 'Try another GitHub account'];
 }
 
-export function notice(title: string, detail?: string, target?: keyof typeof links | { peopleQuery: string } | { switchUser: string }): string {
+type NoticeTarget = keyof typeof links | { peopleQuery: string } | { switchUser: string };
+
+export function notice(title: string, detail?: string, target?: NoticeTarget): string {
+  return page(noticeCard(title, detail, target));
+}
+
+export function noticeCard(title: string, detail?: string, target?: NoticeTarget): string {
   const link = typeof target === 'object' ? retryLink(target) : target && links[target];
-  return page(String(jsx('section', { class: 'signin' },
+  return String(jsx('section', { class: 'signin' },
     jsx('h2', null, title),
     detail && jsx('p', null, detail),
-    link && jsx('a', { href: link[0] }, link[1]))));
+    link && jsx('a', { href: link[0] }, link[1])));
 }
 
 function callbackProblem(status: number, message: string, resume: string) {
@@ -36,7 +42,7 @@ function callbackProblem(status: number, message: string, resume: string) {
     return notice('Verification could not finish', 'Open Linked accounts and verify again.', 'account');
   }
   if (status === 400 && message === 'sign_in_refused') {
-    return notice('This sign-in link is unavailable', undefined, 'restart');
+    return notice('This sign-in link is unavailable', 'Start sign-in again.', 'restart');
   }
   if (status === 403 && message === 'This GitHub account has not been invited. Accounts are invite-only for now.') {
     return notice('Invitation required', 'This GitHub account has not been invited. Sign in with the invited GitHub account.', { switchUser: resume });
