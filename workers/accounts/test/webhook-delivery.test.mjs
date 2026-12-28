@@ -5,7 +5,8 @@ import { githubWebhook } from '../src/github-webhook.ts';
 import { HttpError } from '../src/security.ts';
 import { origin, sha } from './fixture.mjs';
 
-const body = JSON.stringify({ action: 'revoked', sender: { id: 12345 } });
+// This delivery has a digest byte below 16, so its hex encoding needs a leading zero.
+const body = JSON.stringify({ action: 'revoked', sender: { id: 123 } });
 const secret = 'fixture-webhook-secret-long-enough';
 const signature = 'sha256=' + createHmac('sha256', secret).update(body).digest('hex');
 
@@ -20,7 +21,7 @@ test('A signed revocation records a full digest and a delivery ID hash', async t
   const store = { revokeFromWebhook: t.mock.fn() };
   const imports = t.mock.method(crypto.subtle, 'importKey');
   assert.equal((await githubWebhook(delivery(), store, secret, 42)).status, 204);
-  assert.deepEqual(store.revokeFromWebhook.mock.calls[0].arguments, [sha('delivery-1'), sha(body), '12345', 42]);
+  assert.deepEqual(store.revokeFromWebhook.mock.calls[0].arguments, [sha('delivery-1'), sha(body), '123', 42]);
   assert.equal(imports.mock.calls[0].arguments[3], false);
 });
 
