@@ -307,9 +307,12 @@ test('the sign-in page says accounts are invite-only unless sign-up is open', as
     const html = await response.text();
     assert.match(html, /Use the GitHub account we invited\./);
     assert.match(html, /Accounts are invite-only for now\./);
+    assert.match(html, /<a href="https:\/\/synthetos\.com\/contact\/">Ask for an invitation to Synthetos Accounts\.<\/a>/);
     assert.doesNotMatch(html, /Synthetos GitHub account/);
     f.env.OPEN_SIGNUP = 'true';
-    assert.doesNotMatch(await (await f.call('/login')).text(), /invite-only/);
+    const open = await (await f.call('/login')).text();
+    assert.doesNotMatch(open, /invite-only/);
+    assert.doesNotMatch(open, /Ask for an invitation/);
   } finally { f.close(); }
 });
 

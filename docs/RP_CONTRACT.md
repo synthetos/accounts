@@ -72,9 +72,12 @@ in the Run repository. Separate D1 databases prevent a foreign key
 between the device and identity records.
 
 The contract specifies a host-only, Secure, HttpOnly cookie with Path=/
-and SameSite=Strict. **Open policy difference:** Run currently sets
-SameSite=Lax on `__Host-run_sid` for top-level navigation
-(`workers/run/src/authCookies.ts`). The owner needs to reconcile the two.
+and SameSite=Lax (owner decision, 2026-12-28). Run sets it on
+`__Host-run_sid` (`workers/run/src/authCookies.ts`). Lax lets the
+browser send the session cookie on top-level GET navigations, including
+a sign-in return that passed through GitHub and links from other sites.
+Under Strict those arrivals would look signed out until a reload. Lax
+still sends no cookie on cross-site form posts or background requests.
 Normal Run sessions have 12-hour idle and 7-day absolute limits. Shared-computer sessions have
 one-hour idle and the same absolute limit; run must omit cookie Max-Age for them.
 Do not extend the cookie beyond the returned absolute expiry.
