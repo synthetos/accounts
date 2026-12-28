@@ -1,13 +1,13 @@
 import { formHtml } from './form-html.ts';
 import { jsx } from 'hono/jsx';
 
-export function loginForm(heading: string, openSignup: boolean, csrf: string, returnTo: string): string {
+export function loginForm({ heading, action }: { heading: string; action: string }, openSignup: boolean, csrf: string, returnTo: string): string {
   const access = openSignup ? 'Use your GitHub account.' : 'Accounts are invite-only for now. Use the GitHub account we invited.';
   const section = jsx('section', { class: 'signin' },
     jsx('h2', null, heading),
     jsx('p', null, access),
     !openSignup && jsx('p', null, jsx('a', { href: 'https://synthetos.com/contact/' }, 'Ask for an invitation to Synthetos Accounts.')),
-    jsx('form', { method: 'post', action: '/login' },
+    jsx('form', { method: 'post', action },
       jsx('input', { type: 'hidden', name: 'csrf', value: csrf }),
       jsx('input', { type: 'hidden', name: 'return_to', value: returnTo }),
       jsx('button', { type: 'submit' }, 'Sign in with GitHub')));

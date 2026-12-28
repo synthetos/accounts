@@ -10,20 +10,25 @@ const links = {
   settings: ['/account#settings', 'Your account'],
   people: ['/admin/people', 'Back to People'],
   login: ['/login', 'Sign in again'],
-  switchUser: ['/login', 'Try another GitHub account'],
 } as const;
 
-export function notice(title: string, detail?: string, target?: keyof typeof links | { peopleQuery: string }): string {
-  const link = typeof target === 'object' ? links.people : target && links[target];
-  const suffix = typeof target === 'object' && target.peopleQuery ? target.peopleQuery + '#search' : '';
+function retryLink(target: { peopleQuery: string } | { switchUser: string }) {
+  if ('peopleQuery' in target) return [links.people[0] + (target.peopleQuery ? target.peopleQuery + '#search' : ''), links.people[1]];
+  const query = new URLSearchParams({ switch: '1' });
+  if (target.switchUser) query.set('return_to', target.switchUser);
+  return ['/login?' + query, 'Try another GitHub account'];
+}
+
+export function notice(title: string, detail?: string, target?: keyof typeof links | { peopleQuery: string } | { switchUser: string }): string {
+  const link = typeof target === 'object' ? retryLink(target) : target && links[target];
   return page(String(jsx('section', { class: 'signin' },
     jsx('h2', null, title),
     detail && jsx('p', null, detail),
-    link && jsx('a', { href: link[0] + suffix }, link[1]))));
+    link && jsx('a', { href: link[0] }, link[1]))));
 }
 
 /** Browser-only recovery text. Never echo a callback URL, state or provider message. */
-export function signInProblem(path: string, status: number, message: string): string | null {
+export function signInProblem(path: string, status: number, message: string, resume = ''): string | null {
   if (path === '/admin/people' && status === 403 && message === 'Access denied.') {
     return notice('Access denied', 'Only admins and moderators can view People. Check which account you’re using.', 'account');
   }
@@ -31,7 +36,7 @@ export function signInProblem(path: string, status: number, message: string): st
     return notice('Check your search', 'Check your search, role filter and page number. Use up to 39 letters, numbers or hyphens for the GitHub username or ID.', 'people');
   }
   if (path === '/auth/github/callback' && status === 403 && message === 'This GitHub account has not been invited. Accounts are invite-only for now.') {
-    return notice('Invitation required', 'This GitHub account has not been invited. Sign in with the invited GitHub account. If you started in Run, try again there.', 'switchUser');
+    return notice('Invitation required', 'This GitHub account has not been invited. Sign in with the invited GitHub account.', { switchUser: resume });
   }
   if (path.startsWith('/authorize/resume/') && status === 400 && message === 'request_refused') {
     return notice('This sign-in link is unavailable', 'Reopen the app and sign in again.', 'account');

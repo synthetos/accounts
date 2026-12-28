@@ -33,7 +33,7 @@ test('sign-in renderers escape text, form values and recovery URLs', async () =>
   const { loginForm, expiredLink, cancelledSignIn } = await import('../src/sign-in-page.ts');
   const input = '<x/>"\'&';
   const encoded = '&lt;x/&gt;&quot;&#39;&amp;';
-  const body = loginForm(input, false, input, input);
+  const body = loginForm({ heading: input, action: '/login' }, false, input, input);
   assert.ok(body.includes('<h2>' + encoded + '</h2>'));
   for (const name of ['csrf', 'return_to']) {
     assert.ok(body.includes('name="' + name + '" value="' + encoded + '">'));

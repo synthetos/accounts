@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { cookie, origin } from './fixture.mjs';
+import { setup } from './oidc-fixture.mjs';
+
+const browser = { Accept: 'text/html' };
+const post = { ...browser, Origin: origin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/x-www-form-urlencoded' };
+const callback = (f, flow, cookies) => f.call('/auth/github/callback?code=fixture-code&state=' + flow.state,
+  { headers: { ...browser, Cookie: cookies ?? flow.cookie } });
+
+async function denied(f) {
+  f.env.OPEN_SIGNUP = 'false';
+  const { params } = await f.params();
+  const auth = await f.call('/authorize?' + params);
+  const continuation = cookie(auth, '__Host-acct_authorize');
+  const returnTo = new URL(auth.headers.get('Location'), origin).searchParams.get('return_to');
+  f.profile = { id: 9876, login: 'visitor', name: 'Visitor', avatar_url: null };
+  const flow = await f.start(await f.form(returnTo));
+  const result = await callback(f, flow, flow.cookie + '; ' + continuation);
+  assert.equal(result.status, 403);
+  const retry = (await result.text()).match(/href="([^"]+)">Try another GitHub account/)[1].replaceAll('&amp;', '&');
+  return { continuation, retry, returnTo, params };
+}
+
+test('switching GitHub accounts resumes the original Run request and asks for the chooser', async t => {
+  const f = await setup();
+  t.after(f.close);
+  const { continuation, retry, returnTo, params } = await denied(f);
+  const form = await f.call(retry, { headers: { Cookie: continuation } });
+  const html = await form.text();
+  assert.match(html, /Continue to Synthetos Run/);
+  const action = html.match(/<form method="post" action="([^"]+)"/)[1];
+  const response = await f.call(action, { method: 'POST', headers: { ...post, Cookie: cookie(form, '__Host-acct_oauth') + '; ' + continuation },
+    body: new URLSearchParams({ csrf: html.match(/name="csrf" value="([^"]+)"/)[1], return_to: returnTo }) });
+  const github = new URL(response.headers.get('Location'));
+  assert.equal(github.searchParams.get('prompt'), 'select_account');
+  f.expectedChallenge = github.searchParams.get('code_challenge');
+  f.profile = { id: 12345, login: 'alice', name: 'Alice', avatar_url: null };
+  const done = await callback(f, { state: github.searchParams.get('state'), cookie: cookie(response, '__Host-acct_oauth') });
+  assert.equal(done.headers.get('Location'), returnTo);
+  const resume = await f.call(returnTo, { headers: { Cookie: cookie(done, '__Host-acct_sid') + '; ' + continuation } });
+  const target = new URL(resume.headers.get('Location'));
+  assert.equal(target.origin + target.pathname, params.get('redirect_uri'));
+  assert.equal(target.searchParams.get('state'), params.get('state'));
+});
+
+test('the switch link does not revive an expired Run request', async t => {
+  const f = await setup();
+  t.after(f.close);
+  const { continuation, retry } = await denied(f);
+  f.now += 600;
+  const response = await f.call(retry, { headers: { Cookie: continuation } });
+  assert.equal(response.status, 400);
+  assert.match(await response.text(), /sign-in link is unavailable/);
+});

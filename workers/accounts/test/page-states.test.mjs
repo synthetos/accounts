@@ -9,7 +9,7 @@ import { browserFallback, formProblem, missingPage } from '../src/recovery.ts';
 import { signInRoutes } from '../src/sign-in.ts';
 import { fixture, sha, origin, cookie } from './fixture.mjs';
 
-// SHA-256 of the original renderer at 315ec8e. Include whitespace and attribute order.
+// SHA-256 of the renderer at 315ec8e with the account chooser retry. Include whitespace and attribute order.
 const expected = {
   "dashboard-admin-100": "e27cca98c19af50d2fe0924b927e3530d9ebecc90206637c07766a30640e6241",
   "dashboard-tester-100": "78bf5e311b7f27699d391313cf85e297998487045ce8b9fe11836cb2c72c6a86",
@@ -19,7 +19,7 @@ const expected = {
   "view": "998569e0a874f777f5a85099617853bdd839c25efbe02e8d542ffca35abcaf8e",
   "edit": "6a295da9649064bc0be0de818d8ac0fa30b96344cbf34ce079d89317446e00f0",
   "request_refused": "bb0b1119e8244cb6a73506da0f2dd56afb9e9f8fe5224e1953c3ab3805fd1b77",
-  "This GitHub account has not been invited. Accounts are invite-only for now.": "0e36773525f4c279fafb2609e1b007c2136470b6639f6d0c0d63766f64595370",
+  "This GitHub account has not been invited. Accounts are invite-only for now.": "20193a757a31b3873335db9e1692e011b7b38cf90391c5e8b4d72866ecad548e",
   "/admin/people/add 403 csrf_denied": "132f6a3b60a7eb091d9c9a6147f41f1392c85a426609920dfa6f4c7e8ee92844",
   "/admin/people/change 403 Access denied.": "d0071cfd5ccbfecf4a10ab0f20c4cd07cd32dffad071a78f988543da8d2292c5",
   "/admin/people/change 409 This changed since you loaded the page. Refresh and try again.": "bb1b4ba05e5e9a913ff9a0fad42fae6c1dcd5ed96f5cbc037d87bf6e6cd88641",

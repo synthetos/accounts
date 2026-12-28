@@ -328,7 +328,7 @@ test('an uninvited browser gets an actionable 403 without a session', async () =
     assert.match(r.headers.get('Content-Type'), /^text\/html/);
     const html = await r.text();
     assert.match(html, /This GitHub account has not been invited/);
-    assert.match(html, /href="\/login">Try another GitHub account/);
+    assert.match(html, /href="\/login\?switch=1">Try another GitHub account/);
     assert.ok(!html.includes(flow.state));
   } finally { f.close(); }
 });
