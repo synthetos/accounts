@@ -116,3 +116,20 @@ test('expired GitHub verification links back to the account', async t => {
   assert.match(html, /href="\/account">Your account/);
   assert.doesNotMatch(html, /verification_refused|fixture-code/);
 });
+
+test('a second sign-out from an old tab links back to the session list', async t => {
+  const f = await adminFixture();
+  t.after(f.close);
+  await f.callback(await f.start());
+  const dashboard = await (await f.admin('/account')).text();
+  const forms = [...dashboard.matchAll(/name="csrf" value="([^"]+)"><input type="hidden" name="session" value="([^"]+)"/g)];
+  const [, csrf, session] = forms[1];
+  const revoke = () => f.admin('/account/sessions/revoke', { method: 'POST', headers: post, body: new URLSearchParams({ csrf, session }) });
+  assert.equal((await revoke()).status, 303);
+  const stale = await revoke();
+  assert.equal(stale.status, 403);
+  const html = await stale.text();
+  assert.match(html, /href="\/account">Your account/);
+  assert.doesNotMatch(html, /action_refused/);
+  assert.equal((await f.admin('/account')).status, 200);
+});

@@ -44,7 +44,14 @@ export function formProblem(request: Request, path: string, status: number, reas
     }
     return peopleProblem(status, reason, query);
   }
-  if (status !== 403) return null;
+  return status === 403 ? refusedForm(path, reason) : null;
+}
+
+function refusedForm(path: string, reason: string) {
+  const status = 403;
+  if (path === '/account/sessions/revoke' && reason === 'action_refused') {
+    return problem(status, 'Session unavailable', 'Check your active sessions.', 'account');
+  }
   if (path === '/login' && (reason === 'csrf_denied' || reason === 'request_refused')) {
     return problem(status, 'Sign-in did not start', 'This form may have expired. If you started in Run, try again there.', 'login');
   }
