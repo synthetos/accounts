@@ -96,6 +96,7 @@ label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}
 .settings details{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 20px;max-height:290px;overflow:auto}
 .settings summary{cursor:pointer;padding:16px 0;font-size:17px;font-weight:600}
 .settings summary::marker{color:var(--accent)}.settings ul{padding:0;margin:0}.settings li{margin-bottom:10px}
+.settings li button{white-space:normal;overflow-wrap:anywhere}
 .actions{justify-content:flex-start}
 .confirm-signout,.signin{max-width:580px;margin:8vh auto;padding:28px}
 .signin h2{margin:0;line-height:1.2}.signin p{margin:12px 0 22px}

@@ -77,6 +77,14 @@ def exercise(browser, control):
         if account_case:
             # Identity actions sit in the collapsed "Linked accounts" section of the account page.
             page.locator('summary', has_text='Linked accounts').click()
+        if control == 'account-actual':
+            page.get_by_role('button', name='Unlink ' + 'a' * 39, exact=True).wait_for()
+            page.evaluate('document.fonts.ready')
+            for width in (320, 360, 390):
+                page.set_viewport_size({'width': width, 'height': 640})
+                measured = page.evaluate('document.documentElement.scrollWidth')
+                assert measured <= width, (width, measured)
+            page.set_viewport_size({'width': 1280, 'height': 800})
         button = page.get_by_role('button', name='Verify with GitHub' if account_case else 'Sign in with GitHub')
         assert button.count() == 1
         button.click()
