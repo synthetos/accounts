@@ -1,7 +1,8 @@
-import { createFormToken, hashToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
+import { clearHostCookie, createFormToken, hashToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
 import type { ProviderProfile } from '../../../packages/idp/src/index.ts';
 import type { Env } from './app.ts';
 import type { Guards } from './middleware/guards.ts';
+import { noticeCard } from './page.ts';
 import type { AccountResponse } from './account.ts';
 import { Store, type AccountSession } from './store.ts';
 import { RoleStore } from './role-store.ts';
@@ -70,6 +71,12 @@ function mayLoseDirectoryAccess(add: boolean, role: string | null) {
   return !add && (role === 'member' || role === 'tester');
 }
 
+function changeReason(body: URLSearchParams): string {
+  const reason = single(body, 'reason').trim();
+  check(reason.length > 0 && reason.length <= REASON_LIMIT && !/[\x00-\x1f\x7f]/.test(reason));
+  return reason;
+}
+
 async function save(url: URL, store: RoleStore, { hash, session, now, guards }: ChangeContext,
   lookup: (login: string) => Promise<ProviderProfile>): Promise<AccountResponse> {
   const add = url.pathname.endsWith('/add');
@@ -82,7 +89,7 @@ async function save(url: URL, store: RoleStore, { hash, session, now, guards }: 
   const value = single(body, 'role');
   check(isRole(value) || (!add && value === 'remove'));
   const role = isRole(value) ? value : null;
-  const reason = single(body, 'reason').trim(); check(reason.length > 0 && reason.length <= REASON_LIMIT && !/[\x00-\x1f\x7f]/.test(reason));
+  const reason = changeReason(body);
   let target: string; let profile: ProviderProfile | undefined;
   if (add) {
     const login = single(body, 'login').replace(/^@/, ''); check(/^[a-zA-Z0-9-]{1,39}$/.test(login));
@@ -91,6 +98,10 @@ async function save(url: URL, store: RoleStore, { hash, session, now, guards }: 
   } else { target = single(body, 'github_id'); }
   check(/^[1-9][0-9]{0,15}$/.test(target) && Number.isSafeInteger(Number(target)));
   const receipt = await store.change(hash, { target, role, reason, now, source: profile ?? single(body, 'revision') });
+  if (role === null && await store.removedSelf(receipt, session.user_id)) {
+    return { status: 200, html: true, body: noticeCard('Saved', 'You removed your access and are signed out.'),
+      headers: { 'Set-Cookie': clearHostCookie('__Host-acct_sid', 'Lax') } };
+  }
   if (mayLoseDirectoryAccess(add, role) && await store.selfDemotion(receipt, session.user_id, now)) {
     return { status: 303, body: null, headers: { Location: '/account?saved=' + receipt } };
   }

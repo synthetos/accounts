@@ -72,7 +72,8 @@ function fixture() {
     if (response.status !== 303) return { response };
     const authorization = new URL(response.headers.get('Location'));
     expectedChallenge = authorization.searchParams.get('code_challenge');
-    return { response, authorization, state: authorization.searchParams.get('state'), cookie: cookie(response, '__Host-acct_oauth') };
+    const state = authorization.searchParams.get('state');
+    return { response, authorization, state, cookie: cookie(response, '__Host-acct_oauth_' + sha(state)) };
   }
   const callback = (flow, patch = {}) => call(`/auth/github/callback?${new URLSearchParams({ state: flow.state, code: 'fixture-code', ...patch })}`, { headers: flow.cookie ? { Cookie: flow.cookie } : {} });
   function webhook(delivery = 'delivery-1', body = JSON.stringify({ action: 'revoked', sender: { id: profile.id } }), headers = {}) {

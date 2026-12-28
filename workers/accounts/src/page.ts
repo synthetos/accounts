@@ -10,29 +10,55 @@ const links = {
   settings: ['/account#settings', 'Your account'],
   people: ['/admin/people', 'Back to People'],
   login: ['/login', 'Sign in again'],
-  switchUser: ['/login', 'Try another GitHub account'],
+  restart: ['/login', 'Start again'],
 } as const;
 
-export function notice(title: string, detail?: string, target?: keyof typeof links | { peopleQuery: string }): string {
-  const link = typeof target === 'object' ? links.people : target && links[target];
-  const suffix = typeof target === 'object' && target.peopleQuery ? target.peopleQuery + '#search' : '';
-  return page(String(jsx('section', { class: 'signin' },
+function retryLink(target: { peopleQuery: string } | { switchUser: string }) {
+  if ('peopleQuery' in target) return [links.people[0] + (target.peopleQuery ? target.peopleQuery + '#search' : ''), links.people[1]];
+  const query = new URLSearchParams({ switch: '1' });
+  if (target.switchUser) query.set('return_to', target.switchUser);
+  return ['/login?' + query, 'Try another GitHub account'];
+}
+
+type NoticeTarget = keyof typeof links | { peopleQuery: string } | { switchUser: string };
+
+export function notice(title: string, detail?: string, target?: NoticeTarget): string {
+  return page(noticeCard(title, detail, target));
+}
+
+export function noticeCard(title: string, detail?: string, target?: NoticeTarget): string {
+  const link = typeof target === 'object' ? retryLink(target) : target && links[target];
+  return String(jsx('section', { class: 'signin' },
     jsx('h2', null, title),
     detail && jsx('p', null, detail),
-    link && jsx('a', { href: link[0] + suffix }, link[1]))));
+    link && jsx('a', { href: link[0] }, link[1])));
+}
+
+function callbackProblem(status: number, message: string, resume: string) {
+  if (status === 403 && message === 'access_removed') {
+    return notice('Access removed', 'This account no longer has access.', { switchUser: resume });
+  }
+  if (status === 403 && message === 'verification_refused') {
+    return notice('Verification could not finish', 'Open Linked accounts and verify again.', 'account');
+  }
+  if (status === 400 && message === 'sign_in_refused') {
+    return notice('This sign-in link is unavailable', 'Start sign-in again.', 'restart');
+  }
+  if (status === 403 && message === 'This GitHub account has not been invited. Accounts are invite-only for now.') {
+    return notice('Invitation required', 'This GitHub account has not been invited. Sign in with the invited GitHub account.', { switchUser: resume });
+  }
+  return null;
 }
 
 /** Browser-only recovery text. Never echo a callback URL, state or provider message. */
-export function signInProblem(path: string, status: number, message: string): string | null {
+export function signInProblem(path: string, status: number, message: string, resume = ''): string | null {
   if (path === '/admin/people' && status === 403 && message === 'Access denied.') {
     return notice('Access denied', 'Only admins and moderators can view People. Check which account you’re using.', 'account');
   }
   if (path === '/admin/people' && status === 400 && message === 'request_refused') {
     return notice('Check your search', 'Check your search, role filter and page number. Use up to 39 letters, numbers or hyphens for the GitHub username or ID.', 'people');
   }
-  if (path === '/auth/github/callback' && status === 403 && message === 'This GitHub account has not been invited. Accounts are invite-only for now.') {
-    return notice('Invitation required', 'This GitHub account has not been invited. Sign in with the invited GitHub account. If you started in Run, try again there.', 'switchUser');
-  }
+  if (path === '/auth/github/callback') return callbackProblem(status, message, resume);
   if (path.startsWith('/authorize/resume/') && status === 400 && message === 'request_refused') {
     return notice('This sign-in link is unavailable', 'Reopen the app and sign in again.', 'account');
   }
@@ -82,6 +108,7 @@ label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}
 .settings details{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 20px;max-height:290px;overflow:auto}
 .settings summary{cursor:pointer;padding:16px 0;font-size:17px;font-weight:600}
 .settings summary::marker{color:var(--accent)}.settings ul{padding:0;margin:0}.settings li{margin-bottom:10px}
+.settings li button{white-space:normal;overflow-wrap:anywhere}
 .actions{justify-content:flex-start}
 .confirm-signout,.signin{max-width:580px;margin:8vh auto;padding:28px}
 .signin h2{margin:0;line-height:1.2}.signin p{margin:12px 0 22px}
