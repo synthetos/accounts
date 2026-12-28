@@ -133,3 +133,19 @@ test('a second sign-out from an old tab links back to the session list', async t
   assert.doesNotMatch(html, /action_refused/);
   assert.equal((await f.admin('/account')).status, 200);
 });
+
+for (const signup of ['true', 'false']) {
+  test('removed access stays distinct from a missing invitation with OPEN_SIGNUP=' + signup, async t => {
+    const f = await adminFixture();
+    t.after(f.close);
+    await f.add('admin');
+    await f.change('12345', 'remove');
+    f.env.OPEN_SIGNUP = signup;
+    const result = await callback(f, await f.start());
+    assert.equal(result.status, 403);
+    const html = await result.text();
+    assert.match(html, /Access removed/);
+    assert.doesNotMatch(html, /invit|fixture-user|Access review|12345/i);
+    assert.equal(cookie(result, '__Host-acct_sid'), undefined);
+  });
+}

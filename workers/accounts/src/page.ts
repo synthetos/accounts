@@ -29,6 +29,9 @@ export function notice(title: string, detail?: string, target?: keyof typeof lin
 }
 
 function callbackProblem(status: number, message: string, resume: string) {
+  if (status === 403 && message === 'access_removed') {
+    return notice('Access removed', 'This account no longer has access.', { switchUser: resume });
+  }
   if (status === 403 && message === 'verification_refused') {
     return notice('Verification could not finish', 'Open Linked accounts and verify again.', 'account');
   }
