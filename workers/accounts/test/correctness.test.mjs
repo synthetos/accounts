@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cookie, origin } from './fixture.mjs';
+import { adminFixture } from './roles-fixture.mjs';
 import { setup } from './oidc-fixture.mjs';
 
 const browser = { Accept: 'text/html' };
@@ -52,4 +53,16 @@ test('the switch link does not revive an expired Run request', async t => {
   const response = await f.call(retry, { headers: { Cookie: continuation } });
   assert.equal(response.status, 400);
   assert.match(await response.text(), /sign-in link is unavailable/);
+});
+
+test('removing my own access confirms the saved change and signs me out', async t => {
+  const f = await adminFixture();
+  t.after(f.close);
+  assert.equal((await f.change('12345', 'remove')).status, 409);
+  await f.add('admin');
+  const saved = await f.change('12345', 'remove');
+  assert.equal(saved.status, 200);
+  assert.match(await saved.text(), /Saved\. You removed your access and signed out\./);
+  assert.equal(cookie(saved, '__Host-acct_sid'), '__Host-acct_sid=');
+  assert.equal((await f.admin('/account')).headers.get('Location'), '/login');
 });
