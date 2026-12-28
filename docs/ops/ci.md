@@ -12,6 +12,8 @@ Owner decision, 2026-12-26 (replaces the 2026-11-16 push-time decision): mutatio
 
 On a warm, compatible cache, Stryker diffs mutated source against the report and reuses unchanged results. A missing report or fingerprint is a full run. The JSON report and each identity boundary (`auth-core`, `idp`, and Worker) must still meet 90%, without rounding; a high score elsewhere cannot mask a weak boundary. Completed below-floor reports may be cached, but the mutation step still fails. A failed or unresolved run does not publish a reusable input fingerprint.
 
+Each mutant gets a fresh Node process with the network guard preloaded. Only the mutation command uses `--experimental-test-isolation=none`. It runs both runtime suites serially inside that process, sharing module setup across test files. Keep fixtures local to a test and restore mocks. The ordinary `pnpm test` run still isolates files. It also runs the Hono import and response policy checks in `tools/test`. Those inspect the dependency rules and TypeScript source, which stay the same when Stryker selects a different active mutant.
+
 This repository uses Stryker's **command runner with coverage off**. It cannot report individual tests or their coverage. Therefore `tools/mutation/context.mjs` inventories the whole repository, including SQL migrations, backup helpers, tests, tooling, manifests, and configuration, plus Node version and platform. It excludes `node_modules`, `dist`, `reports`, and `.git` path segments even if tracked. Any changed, added or removed test/helper, dependency, or other fingerprinted input forces **all mutants** to run. This conservatively retests every potentially affected mutant when tests change, rather than pretending to know which tests cover which mutants. Untracked non-ignored inputs are included for local quick runs. Mutated source files remain Stryker's responsibility and are excluded from this fingerprint.
 
 The fingerprint supplements [Stryker's documented incremental limitations](https://stryker-mutator.io/docs/stryker-js/incremental/); it does not make incremental results equivalent to a full rerun under every environmental or cross-file behavioral change. Nightly and lead full runs remain the authoritative refresh.
@@ -39,4 +41,4 @@ Reports and fingerprints stay under ignored `reports/`. Deleting the directory f
 
 ## Time
 
-A full mutation run is about two hours for 3,000 mutants. Pull requests no longer wait for it. Quick mode saves time only when source changes and tests do not; any test, helper, dependency or config change runs every mutant. The Stryker log reports the actual reused and executed mutant counts.
+The full mutation job has a three-hour limit. Pull requests do not wait for it. Quick mode saves time only when source changes and tests do not; any test, helper, dependency or config change runs every mutant. The Stryker log reports the actual reused and executed mutant counts.

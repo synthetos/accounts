@@ -100,7 +100,7 @@ corepack pnpm test:d1
 ```
 
 See [browser checks](test/browser/README.md) for the separate Chromium suite.
-Full mutation testing (`pnpm mutation`) takes about two hours and runs nightly in CI.
+Full mutation testing (`pnpm mutation`) runs nightly in CI with a three-hour limit.
 
 ## Configuration
 

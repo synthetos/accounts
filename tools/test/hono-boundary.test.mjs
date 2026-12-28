@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import policy from '../../../.dependency-cruiser.cjs';
+import policy from '../../.dependency-cruiser.cjs';
 
+// Static policy and source checks see the same text for every active mutant.
 // Hono 5.0.3: use our own bounded parser and complete response bodies only.
 test('the dependency gate excludes Hono validators, streams and runtime adapters', () => {
   const rule = policy.forbidden.find(r => r.name === 'accounts-hono-entrypoints');
@@ -42,7 +43,7 @@ function checkBody(node, checker) {
 }
 
 test('Accounts imports only Hono core and JSX and constructs buffered responses', () => {
-  const root = fileURLToPath(new URL('../src/', import.meta.url));
+  const root = fileURLToPath(new URL('../../workers/accounts/src/', import.meta.url));
   const files = ts.sys.readDirectory(root, ['.ts']);
   assert.ok(files.length > 0);
   const program = ts.createProgram(files, {
