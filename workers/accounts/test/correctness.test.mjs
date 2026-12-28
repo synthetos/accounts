@@ -101,3 +101,18 @@ test('wrong, missing and expired GitHub returns offer a fresh start without spen
   assert.equal(f.exchangeCalls, 0);
   assert.equal(f.db.prepare('SELECT count(*) n FROM auth_requests WHERE used_at IS NOT NULL').get().n, 0);
 });
+
+test('expired GitHub verification links back to the account', async t => {
+  const f = await adminFixture();
+  t.after(f.close);
+  const dashboard = await (await f.admin('/account')).text();
+  const csrf = dashboard.match(/action="\/account\/step-up"><input type="hidden" name="csrf" value="([^"]+)"/)[1];
+  const verify = await f.admin('/account/step-up', { method: 'POST', headers: post, body: new URLSearchParams({ csrf }) });
+  const state = (await verify.text()).match(/state=([\w-]{43})/)[1];
+  f.now += 601;
+  const result = await callback(f, { state, cookie: f.sid });
+  assert.equal(result.status, 403);
+  const html = await result.text();
+  assert.match(html, /href="\/account">Your account/);
+  assert.doesNotMatch(html, /verification_refused|fixture-code/);
+});

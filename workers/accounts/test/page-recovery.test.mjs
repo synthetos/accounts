@@ -12,6 +12,7 @@ test('expired links point back to the account without reflecting the continuatio
 test('unrelated failures do not offer the wrong recovery action', () => {
   assert.equal(signInProblem('/admin/people', 503, 'Access denied.'), null);
   assert.equal(signInProblem('/admin/people/change', 400, 'request_refused'), null);
-  assert.equal(signInProblem('/auth/github/callback', 403, 'verification_refused'), null);
+  assert.equal(signInProblem('/auth/github/callback', 400, 'verification_refused'), null);
+  assert.equal(signInProblem('/login', 403, 'verification_refused'), null);
   assert.equal(signInProblem('/authorize/resume/expired', 400, 'other'), null);
 });

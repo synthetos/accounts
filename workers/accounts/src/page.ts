@@ -29,6 +29,9 @@ export function notice(title: string, detail?: string, target?: keyof typeof lin
 }
 
 function callbackProblem(status: number, message: string, resume: string) {
+  if (status === 403 && message === 'verification_refused') {
+    return notice('Verification could not finish', 'Open Linked accounts and verify again.', 'account');
+  }
   if (status === 400 && message === 'sign_in_refused') {
     return notice('This sign-in link is unavailable', undefined, 'restart');
   }
