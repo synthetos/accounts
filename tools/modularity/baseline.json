@@ -7,7 +7,6 @@
   "tools/backups/provision-worker.mjs max-params /provisionWorker#1": 5,
   "tools/backups/worker-config.mjs complexity /workerConfig#1": 16,
   "tools/deploy-preflight.mjs complexity /preflightFindings#1": 36,
-  "tools/mutation/run.mjs complexity /runMutation#1": 25,
   "tools/provision-identity.mjs complexity /provisionDatabase#1": 22,
   "tools/worker-secrets.mjs complexity /setMissingSecrets#1": 16,
   "workers/accounts/src/account-store.ts max-params /AccountStore/finishLink#1": 5,

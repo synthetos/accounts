@@ -95,6 +95,13 @@ test('failed runner cannot reuse a stale release report or publish a reusable co
   assert.throws(() => runMutation('quick', { ...f.options, execute: () => ({ status: 1 }) }), /fresh report/);
   assert.equal(existsSync(join(f.cwd, 'reports/mutation-context.txt')), false);
 });
+test('a tool process that dies while writing its report is named, not shown as a JSON error', t => {
+  const f = fixture(t);
+  f.options.execute = () => { f.put('reports/release-mutation.json', '{"files":{"packages/auth-core/src/a.ts":{"mutants":[{"statusReason":"cut'); return { status: null, signal: 'SIGABRT' }; };
+  assert.throws(() => runMutation('full', f.options), /stopped early \(SIGABRT\).*report is incomplete/);
+  assert.equal(existsSync(join(f.cwd, 'reports/mutation-context.txt')), false);
+  assert.equal(existsSync(join(f.cwd, 'reports/github-output')), false);
+});
 test('unresolved mutants cannot be cached as complete', t => {
   const f = fixture(t); f.options.execute = () => { f.put('reports/release-mutation.json', JSON.stringify(f.report(['RuntimeError']))); return { status: 1 }; };
   assert.throws(() => runMutation('quick', f.options), /Unresolved/);

@@ -66,9 +66,18 @@ test('each mutant gets one serial Node process with both runtime suites and the 
   assert.equal(config.commandRunner.command, [
     'node --import ./workers/accounts/test/no-network.mjs --test',
     '--experimental-test-isolation=none',
+    '--test-reporter=dot',
     'packages/auth-core/test/*.test.mjs workers/accounts/test/*.test.mjs',
   ].join(' '));
   assert.equal(weekly.jobs.mutation['timeout-minutes'], 180);
+});
+
+test('each mutant keeps a short test log, so the report of every mutant fits in memory', () => {
+  // Stryker stores the command's whole output for every killed mutant. The default TAP log was about
+  // 75 KB per mutant and the nightly run of 28 December 2026 ran out of memory writing 4,027 of them.
+  const { command } = read('stryker.config.json').commandRunner;
+  assert.match(command, / --test-reporter=dot /);
+  assert.doesNotMatch(command, /--test-reporter=(?!dot )/);
 });
 
 test('the static Hono checks stay in the required policy suite', () => {
