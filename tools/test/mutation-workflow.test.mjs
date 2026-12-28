@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const ci = read('.github/workflows/ci.yml'), weekly = read('.github/workflows/mutation.yml');
 const cacheFiles = 'reports/stryker-incremental.json\nreports/mutation-context.txt';
@@ -58,4 +58,21 @@ test('new workflow pins actions and never hides failed steps or interpolates she
     if (step.uses?.startsWith('actions/checkout@')) assert.equal(step.with['persist-credentials'], false);
     assert.equal(step['continue-on-error'], undefined);
   }
+});
+
+test('each mutant gets one serial Node process with both runtime suites and the network guard', () => {
+  const config = read('stryker.config.json');
+  assert.equal(config.testRunner, 'command');
+  assert.equal(config.commandRunner.command, [
+    'node --import ./workers/accounts/test/no-network.mjs --test',
+    '--experimental-test-isolation=none',
+    'packages/auth-core/test/*.test.mjs workers/accounts/test/*.test.mjs',
+  ].join(' '));
+  assert.equal(weekly.jobs.mutation['timeout-minutes'], 180);
+});
+
+test('the static Hono checks stay in the required policy suite', () => {
+  assert.match(read('package.json').scripts.test, /tools\/test\/\*\.test\.mjs/);
+  assert.ok(ci.jobs.verify.steps.some(step => step.run === 'pnpm test' && !step.if));
+  assert.ok(existsSync('tools/test/hono-boundary.test.mjs'));
 });
