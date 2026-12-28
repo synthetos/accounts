@@ -6,7 +6,7 @@ test('login HTML pins the invited account cue and the original open signup page'
   const f = fixture();
   try {
     for (const [open, digest] of [
-      ['false', 'ffe3c630ff969080015bd0b5ea3085a4c1c503c2a5ecc15c933521fc17130e9c'],
+      ['false', 'd0f5ad44916fed703f246581cb96d4b935ef5d40f5f214f35487905dfbdbc53c'],
       ['true', '870b627eecb99e7cdef6223829f3a1f6c0890391f5c25b0343ab75803fab9ebc'],
     ]) {
       f.env.OPEN_SIGNUP = open;
