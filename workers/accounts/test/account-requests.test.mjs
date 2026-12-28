@@ -59,7 +59,7 @@ test('Revocation binds verification to the entire session name up to 100 charact
 
 test('Step-up refuses duplicate form keys and fields belonging to another action', async t => {
   const visit = await signedIn(t);
-  for (const body of ['csrf=a&csrf=b', 'csrf=a&identity=b', 'csrf=a&session=b', 'csrf=a&Stryker+was+here=b']) {
+  for (const body of ['csrf=a&csrf=b', 'csrf=a&identity=b', 'csrf=a&session=b', 'csrf=a&other=b']) {
     await assert.rejects(visit('/account/step-up', 'POST', {
       read: async () => new URLSearchParams(body),
       verify: () => assert.fail('invalid fields reached verification'),
