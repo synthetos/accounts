@@ -29,7 +29,7 @@ test('GitHub sign-in uses S256, persists only hashes and selected profile fields
     assert.equal(stored.token_hash, sha(sid.split('=')[1]));
     assert.equal(stored.idle_expires_at - f.now, ACCOUNT_IDLE); assert.equal(stored.abs_expires_at - f.now, ACCOUNT_ABSOLUTE);
     assert.match(done.headers.getSetCookie()[0], /Secure; HttpOnly; SameSite=Lax; Max-Age=2592000/);
-    assert.ok(done.headers.getSetCookie().some((s) => s.includes('__Host-acct_oauth=;')));
+    assert.ok(done.headers.getSetCookie().some((s) => s.includes('__Host-acct_oauth_' + sha(flow.state) + '=;')));
     const identity = f.db.prepare('SELECT * FROM identities').get(); assert.equal(identity.email, null); assert.equal(identity.email_verified, 0);
     assert.equal(identity.provider_subject, '12345'); assert.match(identity.user_id, /^usr_[0-9A-HJKMNP-TV-Z]{26}$/);
     assert.equal(f.exchangeCalls, 1); assert.equal(f.profileCalls, 1);
@@ -57,7 +57,7 @@ test('callback rejects missing, mismatched, duplicate, expired and replayed stat
   try {
     const flow = await f.start();
     assert.equal((await f.callback({ ...flow, cookie: undefined })).status, 400);
-    assert.equal((await f.callback({ ...flow, cookie: `__Host-acct_oauth=${Buffer.alloc(32, 9).toString('base64url')}` })).status, 400);
+    assert.equal((await f.callback({ ...flow, cookie: `__Host-acct_oauth_${sha(flow.state)}=${Buffer.alloc(32, 9).toString('base64url')}` })).status, 400);
     assert.equal((await f.callback(flow, { state: Buffer.alloc(32, 8).toString('base64url') })).status, 400);
     assert.equal((await f.callback({ ...flow, cookie: `${flow.cookie}; ${flow.cookie}` })).status, 403);
     assert.equal((await f.call(`/auth/github/callback?state=${flow.state}&state=other&code=fixture-code`, { headers: { Cookie: flow.cookie } })).status, 400);
@@ -134,7 +134,7 @@ test('browser-bound cancellation consumes the flow, clears only pre-auth cookie 
     const response = await f.call(path, { headers: { Cookie: flow.cookie } });
     assert.equal(response.status, 400); assert.match(response.headers.get('Content-Type'), /text\/html/);
     assert.match(await response.text(), /Sign-in was cancelled.*href="\/login">Try again/s);
-    assert.deepEqual(response.headers.getSetCookie(), ['__Host-acct_oauth=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0']);
+    assert.deepEqual(response.headers.getSetCookie(), ['__Host-acct_oauth_' + sha(flow.state) + '=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0']);
     assert.equal(f.db.prepare('SELECT used_at FROM auth_requests').get().used_at, f.now);
     assert.equal((await f.callback(flow)).status, 400);
     assert.equal(f.exchangeCalls, 0); assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0);

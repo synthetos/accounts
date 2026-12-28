@@ -8,6 +8,8 @@ import { page, signInProblem } from './page.ts';
 import { cancelledSignIn, expiredLink, loginForm } from './sign-in-page.ts';
 const SESSION = '__Host-acct_sid';
 const PREAUTH = '__Host-acct_oauth';
+// Each pending GitHub return owns its nonce, independent of other login tabs.
+const returnCookie = (stateHash: string) => PREAUTH + '_' + stateHash;
 
 // Inspect the continuation without spending it. Only /authorize/resume/ may consume it.
 async function continuation(request: Request, path: string, store: Store, now: number) {
@@ -50,6 +52,13 @@ function callbackFields(url: URL) {
   return { state, cancelled, code };
 }
 
+function toProvider(destination: string, stateHash: string, nonce: string) {
+  const headers = new Headers({ Location: destination });
+  headers.append('Set-Cookie', hostCookie(returnCookie(stateHash), nonce, { sameSite: 'Lax', maxAge: 600 }));
+  headers.append('Set-Cookie', clearHostCookie(PREAUTH, 'Lax'));
+  return response(null, 303, headers);
+}
+
 export async function signInRoutes(request: Request, store: Store, forms: SessionForms, oauth: OAuthFlow): Promise<Response | null> {
   const url = new URL(request.url);
   const { origin, callback, provider } = oauth;
@@ -82,24 +91,25 @@ export async function signInRoutes(request: Request, store: Store, forms: Sessio
     const encrypted = await oauth.encrypt(pkce.verifier, `${stateHash}|${nonceHash}`);
     await store.start({ state_hash: stateHash, browser_nonce_hash: nonceHash, pkce_verifier_enc: encrypted,
       return_to: returnTo, created_at: now }, callback, now);
-    return response(null, 303, { Location: provider.authorizeUrl(state, pkce.challenge, { selectAccount }),
-      'Set-Cookie': hostCookie(PREAUTH, oauthNonce, { sameSite: 'Lax', maxAge: 600 }) });
+    return toProvider(provider.authorizeUrl(state, pkce.challenge, { selectAccount }), stateHash, oauthNonce);
   }
 
-  async function denied(error: unknown, destination: string): Promise<Response> {
+  async function denied(error: unknown, destination: string, name: string): Promise<Response> {
     if (!(error instanceof HttpError) || error.status !== 403 || !request.headers.get('Accept')?.includes('text/html')) throw error;
     const path = returnPath(destination, origin);
     const resume = await continuation(request, path, store, now) ? path : '';
     const html = signInProblem(url.pathname, error.status, error.message, resume);
     if (!html) throw error;
-    return response(html, 403, { 'Set-Cookie': clearHostCookie(PREAUTH, 'Lax') }, { html: true });
+    return response(html, 403, { 'Set-Cookie': clearHostCookie(name, 'Lax') }, { html: true });
   }
 
   async function finishLogin(): Promise<Response> {
     // OAuth callback is the protocol-mandated GET exception: nonce-bound single-use state is mandatory.
     const { state, cancelled, code } = callbackFields(url);
-    const nonce = readHostCookie(request.headers.get('Cookie'), PREAUTH); check(nonce);
-    const stateHash = await hashToken(state); const nonceHash = await hashToken(nonce);
+    const stateHash = await hashToken(state);
+    const name = returnCookie(stateHash);
+    const nonce = readHostCookie(request.headers.get('Cookie'), name); check(nonce, 400, 'sign_in_refused');
+    const nonceHash = await hashToken(nonce);
     const flow = await store.consume(stateHash, nonceHash, callback, now);
     if (cancelled) {
       // Only a browser-bound cancellation consumes the flow or clears its cookie.
@@ -107,7 +117,7 @@ export async function signInRoutes(request: Request, store: Store, forms: Sessio
       const restart = await restartIfExpired(path, await continuation(request, path, store, now), store);
       const retry = path === '/' ? '/login' : '/login?retry=1&return_to=' + encodeURIComponent(path);
       return response(page(restart ?? cancelledSignIn(retry)), 400,
-        { 'Set-Cookie': clearHostCookie(PREAUTH, 'Lax') }, { html: true });
+        { 'Set-Cookie': clearHostCookie(name, 'Lax') }, { html: true });
     }
     const verifier = await oauth.decrypt(flow.pkce_verifier_enc, `${stateHash}|${nonceHash}`);
     // Credential exists only during these calls; only allowlisted profile fields reach storage.
@@ -116,11 +126,11 @@ export async function signInRoutes(request: Request, store: Store, forms: Sessio
     try {
       await store.signIn(provider.name, profile, await hashToken(token), now, flow.created_at, coarseClient(request));
     } catch (error) {
-      return denied(error, flow.return_to);
+      return denied(error, flow.return_to, name);
     }
     const headers = new Headers({ Location: returnPath(flow.return_to, origin) });
     headers.append('Set-Cookie', hostCookie(SESSION, token, { sameSite: 'Lax', maxAge: ACCOUNT_ABSOLUTE }));
-    headers.append('Set-Cookie', clearHostCookie(PREAUTH, 'Lax'));
+    headers.append('Set-Cookie', clearHostCookie(name, 'Lax'));
     return response(null, 303, headers);
   }
 

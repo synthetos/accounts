@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cookie, origin } from './fixture.mjs';
+import { cookie, origin, fixture, sha } from './fixture.mjs';
 import { adminFixture } from './roles-fixture.mjs';
 import { setup } from './oidc-fixture.mjs';
 
@@ -37,7 +37,8 @@ test('switching GitHub accounts resumes the original Run request and asks for th
   assert.equal(github.searchParams.get('prompt'), 'select_account');
   f.expectedChallenge = github.searchParams.get('code_challenge');
   f.profile = { id: 12345, login: 'alice', name: 'Alice', avatar_url: null };
-  const done = await callback(f, { state: github.searchParams.get('state'), cookie: cookie(response, '__Host-acct_oauth') });
+  const state = github.searchParams.get('state');
+  const done = await callback(f, { state, cookie: cookie(response, '__Host-acct_oauth_' + sha(state)) });
   assert.equal(done.headers.get('Location'), returnTo);
   const resume = await f.call(returnTo, { headers: { Cookie: cookie(done, '__Host-acct_sid') + '; ' + continuation } });
   const target = new URL(resume.headers.get('Location'));
@@ -65,4 +66,38 @@ test('removing my own access confirms the saved change and signs me out', async 
   assert.match(await saved.text(), /Saved\. You removed your access and signed out\./);
   assert.equal(cookie(saved, '__Host-acct_sid'), '__Host-acct_sid=');
   assert.equal((await f.admin('/account')).headers.get('Location'), '/login');
+});
+
+test('two GitHub sign-ins in the same browser can finish in either tab', async t => {
+  const f = fixture();
+  t.after(f.close);
+  const first = await f.start();
+  const second = await f.start();
+  const jar = new Map();
+  for (const flow of [first, second]) jar.set(...flow.cookie.split('='));
+  const cookies = () => [...jar].map(pair => pair.join('=')).join('; ');
+  for (const flow of [first, second]) {
+    f.expectedChallenge = flow.authorization.searchParams.get('code_challenge');
+    const res = await callback(f, flow, cookies());
+    assert.equal(res.status, 303);
+    assert.equal(cookie(res, flow.cookie.split('=')[0]), flow.cookie.split('=')[0] + '=');
+    jar.delete(flow.cookie.split('=')[0]);
+  }
+});
+
+test('wrong, missing and expired GitHub returns offer a fresh start without spending a valid request', async t => {
+  const f = fixture();
+  t.after(f.close);
+  const first = await f.start();
+  const other = await f.start();
+  for (const cookies of ['', other.cookie, first.cookie]) {
+    if (cookies === first.cookie) f.now += 600;
+    const res = await callback(f, first, cookies);
+    assert.equal(res.status, 400);
+    const text = await res.text();
+    assert.match(text, /href="\/login">Start again/);
+    assert.ok(!text.includes(first.state));
+  }
+  assert.equal(f.exchangeCalls, 0);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM auth_requests WHERE used_at IS NOT NULL').get().n, 0);
 });

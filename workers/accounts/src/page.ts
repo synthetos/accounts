@@ -10,6 +10,7 @@ const links = {
   settings: ['/account#settings', 'Your account'],
   people: ['/admin/people', 'Back to People'],
   login: ['/login', 'Sign in again'],
+  restart: ['/login', 'Start again'],
 } as const;
 
 function retryLink(target: { peopleQuery: string } | { switchUser: string }) {
@@ -27,6 +28,16 @@ export function notice(title: string, detail?: string, target?: keyof typeof lin
     link && jsx('a', { href: link[0] }, link[1]))));
 }
 
+function callbackProblem(status: number, message: string, resume: string) {
+  if (status === 400 && message === 'sign_in_refused') {
+    return notice('This sign-in link is unavailable', undefined, 'restart');
+  }
+  if (status === 403 && message === 'This GitHub account has not been invited. Accounts are invite-only for now.') {
+    return notice('Invitation required', 'This GitHub account has not been invited. Sign in with the invited GitHub account.', { switchUser: resume });
+  }
+  return null;
+}
+
 /** Browser-only recovery text. Never echo a callback URL, state or provider message. */
 export function signInProblem(path: string, status: number, message: string, resume = ''): string | null {
   if (path === '/admin/people' && status === 403 && message === 'Access denied.') {
@@ -35,9 +46,7 @@ export function signInProblem(path: string, status: number, message: string, res
   if (path === '/admin/people' && status === 400 && message === 'request_refused') {
     return notice('Check your search', 'Check your search, role filter and page number. Use up to 39 letters, numbers or hyphens for the GitHub username or ID.', 'people');
   }
-  if (path === '/auth/github/callback' && status === 403 && message === 'This GitHub account has not been invited. Accounts are invite-only for now.') {
-    return notice('Invitation required', 'This GitHub account has not been invited. Sign in with the invited GitHub account.', { switchUser: resume });
-  }
+  if (path === '/auth/github/callback') return callbackProblem(status, message, resume);
   if (path.startsWith('/authorize/resume/') && status === 400 && message === 'request_refused') {
     return notice('This sign-in link is unavailable', 'Reopen the app and sign in again.', 'account');
   }
