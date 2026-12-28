@@ -73,11 +73,11 @@ between the device and identity records.
 
 The contract specifies a host-only, Secure, HttpOnly cookie with Path=/
 and SameSite=Lax (owner decision, 2026-12-28). Run sets it on
-`__Host-run_sid` (`workers/run/src/authCookies.ts`). Lax is required
-because sign-in ends with a cross-site return from Accounts: under
-Strict the browser withholds the new cookie on that navigation and Run
-looks signed out until a reload. Lax still sends no cookie on cross-site
-form posts or background requests.
+`__Host-run_sid` (`workers/run/src/authCookies.ts`). Lax lets the
+browser send the session cookie on top-level GET navigations, including
+a sign-in return that passed through GitHub and links from other sites.
+Under Strict those arrivals would look signed out until a reload. Lax
+still sends no cookie on cross-site form posts or background requests.
 Normal Run sessions have 12-hour idle and 7-day absolute limits. Shared-computer sessions have
 one-hour idle and the same absolute limit; run must omit cookie Max-Age for them.
 Do not extend the cookie beyond the returned absolute expiry.
