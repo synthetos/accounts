@@ -80,6 +80,26 @@ test('Plain errors hide details from both authentication failures and unexpected
   }
 });
 
+test('Browser requests get a recovery page when authentication or a service fails', async t => {
+  const env = binding(t);
+  for (const [error, status, title] of [[new AuthError('invalid_input'), 403, /We couldn’t complete this request/],
+    [new Error('internal'), 503, /Accounts is unavailable/]]) {
+    const app = createApp({ now() { throw error; } });
+    const res = await app.fetch(new Request(origin + '/account', { headers: { Accept: 'text/html' } }), env);
+    assert.equal(res.status, status);
+    assert.match(res.headers.get('Content-Type'), /text\/html/);
+    assert.match(await res.text(), title);
+  }
+});
+
+test('A failure before route dispatch returns a plain service error', async () => {
+  const request = new Request(origin + '/account');
+  Object.defineProperty(request, 'method', { get() { throw new Error('request unavailable'); } });
+  const res = await createApp().fetch(request);
+  assert.equal(res.status, 503);
+  assert.equal(await res.text(), 'service_unavailable');
+});
+
 test('Sign-in recovery pages require an HTML GET', async t => {
   const env = binding(t);
   const app = createApp({ now() { throw new HttpError(400, 'request_refused'); } });
