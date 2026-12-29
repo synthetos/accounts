@@ -49,10 +49,11 @@ export class RoleStore extends PrimaryStore {
     return JSON.parse(row?.items ?? '[]') as RoleAudit[];
   }
   async confirmsChange(id: string, actor: string, now: number): Promise<SavedChange | null> {
+    // A removal preserves the original receipt. A different current role contradicts it.
     return this.q(`SELECT COALESCE(i.login,a.github_id) AS login, a.new_role AS role
       FROM role_audit a LEFT JOIN identities i ON i.provider='github' AND i.provider_subject=a.github_id
       WHERE a.id=? AND a.actor_id=? AND a.at BETWEEN ? AND ?
-      AND NOT EXISTS (SELECT 1 FROM role_audit later WHERE later.user_id=a.user_id AND later.rowid>a.rowid)`,
+      AND NOT EXISTS (SELECT 1 FROM roles r WHERE r.user_id=a.user_id AND r.role IS NOT a.new_role)`,
     id, actor, now - 60, now).first<SavedChange>();
   }
 
