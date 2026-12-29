@@ -29,7 +29,7 @@ remain available under the machine safety rules.
 ## Step-up and linking
 
 `POST /account/step-up` starts a ten-minute flow bound to both the existing
-accounts session and an independent `__Host-acct_manage` nonce cookie. State and
+accounts session and an independent `__Host-acct_manage_<state hash>` nonce cookie. State and
 nonce are stored hashed. The PKCE verifier is AES-GCM sealed with origin,
 purpose, session ID and both hashes as authenticated data. The existing registered
 GitHub callback dispatches using server-stored state, not a caller-selected user

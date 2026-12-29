@@ -9,7 +9,7 @@ const origin = 'https://accounts.example.test';
 const rawToken = 'ghu_fixture_secret_token';
 const refreshToken = 'ghr_fixture_secret_refresh';
 const sha = (value) => createHash('sha256').update(value).digest('hex');
-const cookie = (response, name) => response.headers.getSetCookie().find((s) => s.startsWith(`${name}=`) || (['__Host-acct_start', '__Host-acct_authorize'].includes(name) && s.startsWith(name + '_')))?.split(';')[0];
+const cookie = (response, name) => response.headers.getSetCookie().find((s) => s.startsWith(`${name}=`) || (['__Host-acct_start', '__Host-acct_authorize', '__Host-acct_manage'].includes(name) && s.startsWith(name + '_')))?.split(';')[0];
 
 function fixture() {
   const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys=ON');

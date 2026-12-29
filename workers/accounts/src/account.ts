@@ -12,7 +12,7 @@ const routes: Readonly<Record<string, string>> = { '/account/step-up': 'step_up'
     '/account/identities/unlink': 'unlink', '/account/sessions/revoke': 'revoke', '/account/sessions/revoke-all': 'revoke_all',
     '/account/export': 'export', '/account/delete': 'delete' };
 const SID = '__Host-acct_sid';
-const NONCE = '__Host-acct_manage';
+const managementCookie = (stateHash: string) => '__Host-acct_manage_' + stateHash;
 export interface AccountResponse { body: string | null; status: number; headers?: HeadersInit; html?: boolean; form?: boolean }
 const redirect = (headers: Record<string, string> = {}): AccountResponse => ({ body: null, status: 303, headers: { Location: '/account', ...headers } });
 export function coarseClient(request: Request): { device: string; country: string | null } {
@@ -85,10 +85,10 @@ function accountActions(db: AccountStore, env: AccountEnv, forms: SessionForms, 
     const stateHash = await hashToken(state);
     if (await db.peek(stateHash) === null) return null; // Ordinary sign-in is handled separately.
     check(hash !== null, 403, 'verification_refused');
-    const nonce = readHostCookie(request.headers.get('Cookie'), NONCE); check(nonce, 403, 'verification_refused');
+    const nonce = readHostCookie(request.headers.get('Cookie'), managementCookie(stateHash)); check(nonce, 403, 'verification_refused');
     const nonceHash = await hashToken(nonce);
     const flow = await db.consume(hash, stateHash, nonceHash, now);
-    const headers = new Headers({ 'Set-Cookie': clearHostCookie(NONCE, 'Lax') });
+    const headers = new Headers({ 'Set-Cookie': clearHostCookie(managementCookie(stateHash), 'Lax') });
     if (url.searchParams.has('error')) {
       check(single(url.searchParams, 'error') === 'access_denied');
       return { body: accountMessage('Verification was cancelled.'), status: 400, headers, html: true };
@@ -135,7 +135,7 @@ function accountActions(db: AccountStore, env: AccountEnv, forms: SessionForms, 
     const destination = provider.authorizeUrl(state, pkce.challenge, { selectAccount: true });
     // A hyperlink avoids Chromium's form-action check on a form submission's redirect chain.
     // This response has no form and uses no-referrer; /account never gains a GitHub form-action exception.
-    return { status: 200, html: true, headers: { 'Set-Cookie': hostCookie(NONCE, nonce, { sameSite: 'Lax', maxAge: 600 }) },
+    return { status: 200, html: true, headers: { 'Set-Cookie': hostCookie(managementCookie(stateHash), nonce, { sameSite: 'Lax', maxAge: 600 }) },
       body: continueToGitHub(purpose, destination) };
   }
 
