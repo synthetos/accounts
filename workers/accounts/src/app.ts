@@ -13,6 +13,7 @@ import { check, HttpError, key } from './security.ts';
 
 import { fontFile, fontPaths, type FontFiles } from './fonts.ts';
 import { response } from './http.ts';
+import { iconFiles } from './icons.ts';
 import { signInRoutes } from './sign-in.ts';
 import { githubWebhook } from './github-webhook.ts';
 import { people } from './people.ts';
@@ -125,6 +126,11 @@ export function createApp(deps: Dependencies = {}) {
     // Hono dispatches HEAD through GET, but only a real GET is public.
     if (c.req.raw.method !== 'GET') return next();
     return response(accountStyles, 200, { 'Content-Type': 'text/css; charset=utf-8' });
+  });
+  app.on('GET', Object.keys(iconFiles), (c, next) => {
+    const file = iconFiles[c.req.path];
+    if (!file || c.req.raw.method !== 'GET') return next();
+    return new Response(file.body, { headers: { 'Content-Type': file.type } });
   });
   app.use(async (c, next) => {
     if (c.env.AUTH_ENABLED !== 'true') return browserFallback(c.req.raw, 503, 'disabled') ??
