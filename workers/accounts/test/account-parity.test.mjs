@@ -30,7 +30,7 @@ async function render(t, path, name = 'Ada') {
 }
 
 for (const [path, digest] of [
-  ['/account', '752a11541509faf4614c80aabbddd4b1f8463bfc77459e0edce4d58a98d1ce3a'],
+  ['/account', '2243ab792c26fdef724ef878299490ab9d43094d6e7ca6f0afe5d0a4d5cd5c56'],
   ['/account/sessions/confirm', '15eb223beba68c9d6981a3ecd065b8cf1636e31d2738bac6949262699c33f1c2'],
 ]) {
   test(`preserves rendered HTML for ${path}`, async t => {

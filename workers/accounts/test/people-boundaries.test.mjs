@@ -61,7 +61,7 @@ test('The no-access filter stays selected and a receipt is required to read a sa
   assert.equal(receipt.mock.callCount(), 0);
   const saved = await f.add();
   const page = await f.admin(saved.headers.get('Location'));
-  assert.match(await page.text(), /<p role="status">Saved\. @new-person is now tester\./);
+  assert.match(await page.text(), /<p role="status">Saved\. @new-person was assigned the tester role\./);
 });
 
 test('Adding a member and promoting them never checks for self-demotion', async t => {

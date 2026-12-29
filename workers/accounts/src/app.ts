@@ -86,7 +86,7 @@ type Bindings = { Bindings: Env; Variables: { services: Awaited<ReturnType<typeo
 type Accounts = Context<Bindings>;
 
 function render(request: Request, result: AccountResponse | null) {
-  if (!result || result.status === 404) return missingPage(request);
+  if (!result || (result.status === 404 && !result.html)) return missingPage(request);
   return response(result.html ? page(result.body ?? '') : result.body, result.status,
     result.headers, { html: result.html, formHtml: result.form });
 }

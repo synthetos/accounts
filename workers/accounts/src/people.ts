@@ -7,9 +7,9 @@ import { expiredForm, type AccountResponse } from './account.ts';
 import { Store, type AccountSession } from './store.ts';
 import { RoleStore } from './role-store.ts';
 import { isRole } from './roles.ts';
-import { check, single } from './security.ts';
+import { check, HttpError, single } from './security.ts';
 import { githubPerson } from './github-person.ts';
-import { peoplePage } from './people-page.ts';
+import { peoplePage, retryAddPerson } from './people-page.ts';
 import { peopleQuery, directoryFilter, savedChange } from './people-query.ts';
 
 import { REASON_LIMIT } from './middleware/body.ts';
@@ -24,8 +24,12 @@ function isPeopleForm(request: Request, path: string): boolean {
   return request.method === 'POST' && ['/admin/people/add', '/admin/people/change'].includes(path);
 }
 
+function wantsHtml(request: Request): boolean {
+  return request.headers.get('Accept')?.includes('text/html') === true;
+}
+
 async function needsRecovery(request: Request, store: Store, hash: string | null, now: number): Promise<boolean> {
-  if (!request.headers.get('Accept')?.includes('text/html')) return false;
+  if (!wantsHtml(request)) return false;
   if (!isPeopleForm(request, new URL(request.url).pathname)) return false;
   return hash === null || store.expiredSession(hash, now);
 }
@@ -52,7 +56,7 @@ export async function people(request: Request, env: Env, { now, formKey, guards 
   }
   check(session.role === 'admin', 403, 'Access denied.');
   if (!isPeopleForm(request, url.pathname)) return { status: 404, body: 'Not found.' };
-  return save(url, store, { hash, session, now, guards }, lookup);
+  return save(url, store, { hash, session, now, guards, browser: wantsHtml(request) }, lookup);
 }
 
 async function directory(url: URL, store: RoleStore, session: AccountSession,
@@ -73,6 +77,7 @@ async function directory(url: URL, store: RoleStore, session: AccountSession,
 }
 
 interface ChangeContext {
+  browser: boolean;
   hash: string;
   session: AccountSession;
   now: number;
@@ -89,8 +94,42 @@ function changeReason(body: URLSearchParams): string {
   return reason;
 }
 
-async function save(url: URL, store: RoleStore, { hash, session, now, guards }: ChangeContext,
+function requestedRole(body: URLSearchParams, add: boolean) {
+  const value = single(body, 'role');
+  if (!add && value === 'remove') return null;
+  check(isRole(value));
+  return value;
+}
+
+function addError(body: URLSearchParams, status: number, message: string): AccountResponse {
+  const role = single(body, 'role');
+  check(isRole(role));
+  return { status, html: true, form: true, body: retryAddPerson(single(body, 'csrf'), {
+    login: single(body, 'login'), role, reason: single(body, 'reason'), message, invalid: status !== 502,
+  }) };
+}
+
+async function lookupAdd(body: URLSearchParams, { guards, session, browser }: ChangeContext,
+  lookup: (login: string) => Promise<ProviderProfile>): Promise<ProviderProfile | AccountResponse> {
+  const login = single(body, 'login').replace(/^@/, '');
+  const valid = /^[a-zA-Z0-9-]{1,39}$/.test(login);
+  if (!valid && browser) return addError(body, 400, 'Check the GitHub username.');
+  check(valid);
+  await guards.rate.people(session.id);
+  try { return await lookup(login); }
+  catch (error) {
+    if (!browser) throw error;
+    if (error instanceof HttpError && error.status === 404) return addError(body, 404, 'GitHub user not found.');
+    if (error instanceof TypeError || error instanceof SyntaxError || (error instanceof HttpError && error.status === 502)) {
+      return addError(body, 502, 'GitHub lookup unavailable. Try again later.');
+    }
+    throw error;
+  }
+}
+
+async function save(url: URL, store: RoleStore, context: ChangeContext,
   lookup: (login: string) => Promise<ProviderProfile>): Promise<AccountResponse> {
+  const { hash, session, now, guards } = context;
   const add = url.pathname.endsWith('/add');
   const body = new URLSearchParams(await guards.body('people'));
   const allowed = ['csrf', 'role', 'reason', ...(add ? ['login'] : ['github_id', 'revision'])];
@@ -98,15 +137,13 @@ async function save(url: URL, store: RoleStore, { hash, session, now, guards }: 
   await guards.form(session.id, 'people', body);
   const { search, filter } = directoryFilter(url);
   const query = add ? '' : peopleQuery(search, filter);
-  const value = single(body, 'role');
-  check(isRole(value) || (!add && value === 'remove'));
-  const role = isRole(value) ? value : null;
+  const role = requestedRole(body, add);
   const reason = changeReason(body);
   let target: string; let profile: ProviderProfile | undefined;
   if (add) {
-    const login = single(body, 'login').replace(/^@/, ''); check(/^[a-zA-Z0-9-]{1,39}$/.test(login));
-    await guards.rate.people(session.id);
-    profile = await lookup(login); target = profile.subject;
+    const result = await lookupAdd(body, context, lookup);
+    if (!('subject' in result)) return result;
+    profile = result; target = profile.subject;
   } else { target = single(body, 'github_id'); }
   check(/^[1-9][0-9]{0,15}$/.test(target) && Number.isSafeInteger(Number(target)));
   const receipt = await store.change(hash, { target, role, reason, now, source: profile ?? single(body, 'revision') });

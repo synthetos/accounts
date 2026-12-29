@@ -28,6 +28,23 @@ test('admins add by GitHub login, search by login/id, change roles with reasons,
   } finally { f.close(); }
 });
 
+test('a member sees the same explained refusal across the People directory', async t => {
+  const f = await adminFixture();
+  t.after(f.close);
+  await f.add('member');
+  const token = randomToken();
+  await new Store(f.env.IDENTITY, f.env.GITHUB_ALLOWED_IDS).signIn('github', profile, sha(token), f.now, f.now);
+  f.sid = '__Host-acct_sid=' + token;
+  const init = { headers: { Accept: 'text/html' } };
+  const page = await (await f.admin('/admin/people', init)).text();
+  assert.match(page, /Only admins and moderators/);
+  for (const suffix of ['/', '/add', '/change', '/unknown/path']) {
+    const reply = await f.admin('/admin/people' + suffix, init);
+    assert.equal(reply.status, 403);
+    assert.equal(await reply.text(), page);
+  }
+});
+
 test('moderator is read-only; member, tester and anonymous visitors get 403', async () => {
   for (const role of ['moderator', 'member', 'tester']) {
     const f = await adminFixture(); try {
