@@ -13,6 +13,17 @@ const PREAUTH = '__Host-acct_oauth';
 const startCookie = async (csrf: string) => '__Host-acct_start_' + await hashToken(csrf);
 const returnCookie = (stateHash: string) => PREAUTH + '_' + stateHash;
 
+async function loginFields(request: Request, forms: SessionForms) {
+  const cookies = request.headers.get('Cookie');
+  // Refuse cookieless requests before reading a body. Only the submitted form selects the nonce.
+  const candidate = cookies?.match(/(?:^|;)\s*(__Host-acct_start_[a-f0-9]{64})=/)?.[1];
+  check(candidate && readHostCookie(cookies, candidate), 403);
+  const body = await forms.read();
+  const start = await startCookie(body.get('csrf') ?? '');
+  const nonce = readHostCookie(cookies, start); check(nonce, 403);
+  return { body, start, nonce };
+}
+
 // Inspect the continuation without spending it. Only /authorize/resume/ may consume it.
 async function continuation(request: Request, path: string, store: Store, now: number) {
   if (!path.startsWith('/authorize/resume/')) return null;
@@ -83,9 +94,7 @@ export async function signInRoutes(request: Request, store: Store, forms: Sessio
   }
 
   async function startLogin(): Promise<Response> {
-    const body = await forms.read();
-    const start = await startCookie(body.get('csrf') ?? '');
-    const nonce = readHostCookie(request.headers.get('Cookie'), start); check(nonce, 403);
+    const { body, start, nonce } = await loginFields(request, forms);
     const returnTo = returnPath(single(body, 'return_to'), origin);
     await forms.verify(nonce, `${loginAction}:${returnTo}`, body);
     await forms.limitLogin();
