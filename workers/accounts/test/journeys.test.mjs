@@ -41,6 +41,20 @@ test('two authorization continuations resume with their own client state', async
   }
 });
 
+test('expired People submissions offer sign-in and leave roles unchanged', async t => {
+  const f = await adminFixture();
+  t.after(f.close);
+  await f.add('member');
+  const csrf = await f.csrf();
+  f.now = f.db.prepare('SELECT idle_expires_at FROM sessions').get().idle_expires_at + 1;
+  const res = await f.admin('/admin/people/change', { method: 'POST',
+    headers: { Origin: origin, Accept: 'text/html', 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, github_id: '45678', role: 'tester', reason: 'Review', revision: '1' }) });
+  assert.equal(res.status, 401);
+  assert.match(await res.text(), /Your session has ended/);
+  assert.equal((await f.roles.people('45678'))[0].role, 'member');
+});
+
 test('a later change to the same person supersedes the receipt even within the same second', async t => {
   const f = await adminFixture();
   t.after(f.close);

@@ -3,7 +3,7 @@ import type { ProviderProfile } from '../../../packages/idp/src/index.ts';
 import type { Env } from './app.ts';
 import type { Guards } from './middleware/guards.ts';
 import { noticeCard } from './page.ts';
-import type { AccountResponse } from './account.ts';
+import { expiredForm, type AccountResponse } from './account.ts';
 import { Store, type AccountSession } from './store.ts';
 import { RoleStore } from './role-store.ts';
 import { isRole } from './roles.ts';
@@ -20,6 +20,10 @@ interface PeopleOptions {
   readonly guards: Guards;
 }
 
+function isPeopleForm(request: Request, path: string): boolean {
+  return request.method === 'POST' && ['/admin/people/add', '/admin/people/change'].includes(path);
+}
+
 function directoryLocation(query: string, receipt: string | null) {
   const base = '/admin/people' + query;
   return receipt ? base + (query ? '&' : '?') + 'saved=' + receipt + '#search' : base + '#search';
@@ -33,13 +37,14 @@ export async function people(request: Request, env: Env, { now, formKey, guards 
   const token = readHostCookie(request.headers.get('Cookie'), '__Host-acct_sid');
   const hash = token ? await hashToken(token) : null;
   const session = hash ? await new Store(env.IDENTITY).validate(hash, now) : null;
+  if (!session && isPeopleForm(request, url.pathname)) return expiredForm();
   check(session && hash && (session.role === 'admin' || session.role === 'moderator'), 403, 'Access denied.');
   const store = new RoleStore(env.IDENTITY);
   if (url.pathname === '/admin/people' && request.method === 'GET') {
     return directory(url, store, session, { now, formKey });
   }
   check(session.role === 'admin', 403, 'Access denied.');
-  if (request.method !== 'POST' || !['/admin/people/add', '/admin/people/change'].includes(url.pathname)) return { status: 404, body: 'Not found.' };
+  if (!isPeopleForm(request, url.pathname)) return { status: 404, body: 'Not found.' };
   return save(url, store, { hash, session, now, guards }, lookup);
 }
 

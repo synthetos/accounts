@@ -15,6 +15,11 @@ const SID = '__Host-acct_sid';
 const managementCookie = (stateHash: string) => '__Host-acct_manage_' + stateHash;
 export interface AccountResponse { body: string | null; status: number; headers?: HeadersInit; html?: boolean; form?: boolean }
 const redirect = (headers: Record<string, string> = {}): AccountResponse => ({ body: null, status: 303, headers: { Location: '/account', ...headers } });
+export function expiredForm(): AccountResponse {
+  return { body: accountMessage('Your session has ended. No changes were made.', true),
+    status: 401, headers: { Location: '/login', 'Set-Cookie': clearHostCookie(SID, 'Lax') }, html: true };
+}
+
 export function coarseClient(request: Request): { device: string; country: string | null } {
   const ua = request.headers.get('User-Agent') ?? '';
   const browser = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Other browser';
@@ -47,10 +52,8 @@ export async function account(request: Request, env: Env, forms: SessionForms, o
   if (url.pathname === '/auth/github/callback') return actions.managementCallback(request, url, hash);
   const session = hash ? await new Store(env.IDENTITY).validate(hash, now) : null;
   if (session === null || hash === null) {
-    const headers = { Location: '/login', 'Set-Cookie': clearHostCookie(SID, 'Lax') };
-    if (request.method === 'GET') return { body: null, status: 303, headers };
-    return { body: accountMessage('Your session has ended. No changes were made.', true),
-      status: 401, headers, html: true };
+    if (request.method === 'GET') return redirect({ Location: '/login', 'Set-Cookie': clearHostCookie(SID, 'Lax') });
+    return expiredForm();
   }
   if (request.method === 'GET') {
     if (url.pathname === '/account/sessions/confirm') return confirmSignOut(session.id, now, formKey);
