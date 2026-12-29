@@ -9,6 +9,8 @@ test('only the exact GET stylesheet bypasses disabled Accounts', async t => {
     ['GET', '/assets/accounts.css?v=1', 200], ['HEAD', '/assets/accounts.css', 503],
     ['POST', '/assets/accounts.css', 503], ['GET', '/assets/accounts.css/', 503],
     ['GET', '/assets/%61ccounts.css', 503], ['GET', '/unknown', 503],
+    ['GET', '/favicon.ico', 200], ['GET', '/apple-touch-icon.png', 200],
+    ['HEAD', '/favicon.ico', 503], ['POST', '/apple-touch-icon.png', 503], ['GET', '/favicon.ico/', 503],
   ]) {
     const res = await f.app.fetch(new Request(origin + path, { method }), {});
     assert.equal(res.status, status, method + ' ' + path);
