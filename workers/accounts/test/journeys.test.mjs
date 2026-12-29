@@ -41,6 +41,20 @@ test('two authorization continuations resume with their own client state', async
   }
 });
 
+test('People recovery distinguishes missing browser cookies from plain requests and revoked sessions', async t => {
+  const f = await adminFixture();
+  t.after(f.close);
+  const path = '/admin/people/add';
+  const post = { method: 'POST', headers: { Accept: 'text/html' } };
+  const missing = await f.call(path, post);
+  assert.equal(missing.status, 401);
+  assert.match(await missing.text(), /href="\/login"/);
+  assert.equal((await f.call(path, { method: 'POST' })).status, 403);
+  f.db.prepare("UPDATE sessions SET revoked_at=?, revoke_reason='logout'").run(f.now);
+  f.now = f.db.prepare('SELECT idle_expires_at FROM sessions').get().idle_expires_at + 1;
+  assert.equal((await f.admin(path, post)).status, 403);
+});
+
 test('expired People submissions offer sign-in and leave roles unchanged', async t => {
   const f = await adminFixture();
   t.after(f.close);

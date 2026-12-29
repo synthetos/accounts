@@ -24,6 +24,12 @@ function isPeopleForm(request: Request, path: string): boolean {
   return request.method === 'POST' && ['/admin/people/add', '/admin/people/change'].includes(path);
 }
 
+async function needsRecovery(request: Request, store: Store, hash: string | null, now: number): Promise<boolean> {
+  if (!request.headers.get('Accept')?.includes('text/html')) return false;
+  if (!isPeopleForm(request, new URL(request.url).pathname)) return false;
+  return hash === null || store.expiredSession(hash, now);
+}
+
 function directoryLocation(query: string, receipt: string | null) {
   const base = '/admin/people' + query;
   return receipt ? base + (query ? '&' : '?') + 'saved=' + receipt + '#search' : base + '#search';
@@ -36,8 +42,9 @@ export async function people(request: Request, env: Env, { now, formKey, guards 
   check(env.IDENTITY && env.ACCOUNT_ORIGIN, 503, 'service_unavailable');
   const token = readHostCookie(request.headers.get('Cookie'), '__Host-acct_sid');
   const hash = token ? await hashToken(token) : null;
-  const session = hash ? await new Store(env.IDENTITY).validate(hash, now) : null;
-  if (!session && isPeopleForm(request, url.pathname)) return expiredForm();
+  const sessions = new Store(env.IDENTITY);
+  const session = hash ? await sessions.validate(hash, now) : null;
+  if (!session && await needsRecovery(request, sessions, hash, now)) return expiredForm();
   check(session && hash && (session.role === 'admin' || session.role === 'moderator'), 403, 'Access denied.');
   const store = new RoleStore(env.IDENTITY);
   if (url.pathname === '/admin/people' && request.method === 'GET') {
