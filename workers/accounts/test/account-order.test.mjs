@@ -30,6 +30,26 @@ async function signedIn(t) {
   return { f, sid, calls, post };
 }
 
+test('two Verify tabs both finish with current browser cookies', async t => {
+  const { f, sid, post } = await signedIn(t);
+  async function begin() {
+    const start = await post('/account/step-up');
+    const href = (await start.text()).match(/href="(https:\/\/github.com[^"]+)"/)[1];
+    const params = new URL(href.replaceAll('&amp;', '&')).searchParams;
+    return { params, pair: cookie(start, '__Host-acct_manage') };
+  }
+  const tabs = [await begin(), await begin()];
+  const pairs = new Map(tabs.map(({ pair }) => [pair.split('=')[0], pair]));
+  for (const { params, pair } of tabs) {
+    f.expectedChallenge = params.get('code_challenge');
+    const cookie = [sid, ...pairs.values()].join('; ');
+    const result = await f.callback({ state: params.get('state'), cookie });
+    assert.equal(result.status, 303);
+    assert.ok(result.headers.get('Set-Cookie').startsWith(pair.split('=')[0] + '=;'));
+    pairs.delete(pair.split('=')[0]);
+  }
+});
+
 test('link checks the form before freshness and never starts verification on refusal', async t => {
   const { calls, post } = await signedIn(t);
   const path = '/account/identities/link';

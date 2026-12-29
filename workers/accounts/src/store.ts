@@ -100,6 +100,11 @@ export class Store {
       JOIN users u ON u.id=s.user_id JOIN roles r ON r.user_id=u.id WHERE s.token_hash=? AND s.client='accounts' AND s.revoked_at IS NULL
       AND s.idle_expires_at>? AND s.abs_expires_at>? AND u.status='active'`, tokenHash, now, now).first<AccountSession>();
   }
+  async expiredSession(tokenHash: string, now: number): Promise<boolean> {
+    const row = await this.statement(`SELECT id FROM sessions WHERE token_hash=? AND client='accounts'
+      AND revoked_at IS NULL AND (idle_expires_at<=? OR abs_expires_at<=?)`, tokenHash, now, now).first();
+    return row !== null;
+  }
   async validate(tokenHash: string, now: number): Promise<AccountSession | null> {
     const row = await this.readSession(tokenHash, now);
     if (row !== null && now - row.last_seen_at >= 300) {

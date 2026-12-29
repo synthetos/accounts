@@ -196,13 +196,13 @@ test('login and step-up callback contexts cannot exchange states or relabel each
   try {
     const login=await f.start();const step=await f.manage();
     const loginNonce=login.cookie.split('=')[1];
-    const managementNonce=step.cookie.split('; ').find(c=>c.startsWith('__Host-acct_manage=')).split('=')[1];
+    const managementNonce=step.cookie.split('; ').find(c=>c.startsWith('__Host-acct_manage_')).split('=')[1];
     const calls=f.exchangeCalls;
     for(const swapped of [
       {...step,cookie:`${f.sid}; ${login.cookie}`},
-      {...step,cookie:`${f.sid}; __Host-acct_manage=${loginNonce}`},
+      {...step,cookie:`${f.sid}; __Host-acct_manage_${sha(step.state)}=${loginNonce}`},
       {...login,cookie:step.cookie},
-      {...login,cookie:`${f.sid}; __Host-acct_oauth=${managementNonce}`},
+      {...login,cookie:`${f.sid}; __Host-acct_oauth_${sha(login.state)}=${managementNonce}`},
     ]) assert.ok((await f.callback(swapped)).status>=400);
     assert.equal(f.exchangeCalls,calls,'cross-flow requests must fail before provider exchange');
     assert.equal(f.db.prepare('SELECT used_at FROM auth_requests WHERE state_hash=?').get(sha(login.state)).used_at,null);
@@ -216,7 +216,7 @@ test('login and step-up callback contexts cannot exchange states or relabel each
     f.expectedChallenge=login.authorization.searchParams.get('code_challenge');
     assert.equal((await f.callback(login)).status,303);
     const count=f.db.prepare('SELECT count(*) n FROM sessions').get().n;
-    const both=`${f.sid}; ${login.cookie}; __Host-acct_manage=${managementNonce}`;
+    const both=`${f.sid}; ${login.cookie}; __Host-acct_manage_${sha(step.state)}=${managementNonce}`;
     for(const flow of [login,step]) assert.ok((await f.callback({...flow,cookie:both})).status>=400);
     assert.equal(f.db.prepare('SELECT count(*) n FROM sessions').get().n,count);
   } finally {f.close();}
@@ -233,7 +233,7 @@ test('step-up and link POSTs set their own bound nonce and expose raw state only
       assert.match(flow.response.headers.get('Content-Security-Policy'),/script-src 'none'/);
       assert.match(flow.response.headers.get('Content-Security-Policy'),/form-action 'self'$/);
       assert.equal(flow.response.headers.has('Location'),false);
-      assert.match(flow.response.headers.get('Set-Cookie'),/^__Host-acct_manage=.*Secure; HttpOnly; SameSite=Lax; Max-Age=600/);
+      assert.match(flow.response.headers.get('Set-Cookie'),/^__Host-acct_manage_[a-f0-9]{64}=.*Secure; HttpOnly; SameSite=Lax; Max-Age=600/);
       assert.equal(flow.html.split(flow.state).length-1,1);
       assert.ok(flow.html.match(/href="https:\/\/github.com[^\"]+"/)[0].includes(flow.state));
       assert.equal(/<(script|form)\b/i.test(flow.html),false);
@@ -279,9 +279,9 @@ test('management outcomes render explicit explanations, navigation and cookie cl
     const unsigned=await f.call('/account');assert.equal(unsigned.status,303);assert.equal(unsigned.headers.get('Location'),'/login');assert.match(unsigned.headers.get('Set-Cookie'),/__Host-acct_sid=;.*Max-Age=0/);
     const flow=await f.manage();assert.equal(flow.response.headers.get('Content-Type'),'text/html; charset=utf-8');assert.match(flow.html,/Verify your identity with GitHub\. Choose an account linked to this Synthetos account\./);
     assert.equal(f.db.prepare("SELECT count(*) n FROM security_audit WHERE event='step_up.started'").get().n,1);
-    const cancelled=await f.callback(flow,{error:'access_denied'});assert.equal(cancelled.status,400);assert.equal(cancelled.headers.get('Content-Type'),'text/html; charset=utf-8');assert.match(await cancelled.text(),/Verification was cancelled/);assert.match(cancelled.headers.get('Set-Cookie'),/__Host-acct_manage=;.*Max-Age=0/);
+    const cancelled=await f.callback(flow,{error:'access_denied'});assert.equal(cancelled.status,400);assert.equal(cancelled.headers.get('Content-Type'),'text/html; charset=utf-8');assert.match(await cancelled.text(),/Verification was cancelled/);assert.match(cancelled.headers.get('Set-Cookie'),/__Host-acct_manage_[a-f0-9]{64}=;.*Max-Age=0/);
     const invalid=await f.callback(await f.manage(),{error:'other'});assert.equal(invalid.status,400);assert.equal(await invalid.text(),'request_refused');
-    const verified=await f.verify();assert.equal(verified.response.headers.get('Location'),'/account');assert.match(verified.response.headers.get('Set-Cookie'),/__Host-acct_manage=;.*Max-Age=0/);
+    const verified=await f.verify();assert.equal(verified.response.headers.get('Location'),'/account');assert.match(verified.response.headers.get('Set-Cookie'),/__Host-acct_manage_[a-f0-9]{64}=;.*Max-Age=0/);
     for(const path of ['/account/export','/account/delete']){const r=await f.post(await f.formFor(path));assert.equal(r.status,501);assert.equal(r.headers.get('Content-Type'),'text/html; charset=utf-8');assert.match(await r.text(),/This feature is not available yet/);}
     const linked=await f.manage('link');assert.match(linked.html,/Choose the GitHub account you want to link\. It must not belong to another Synthetos account\./);assert.equal(f.db.prepare("SELECT count(*) n FROM security_audit WHERE event='identity.link_started'").get().n,1);
     const missing=await f.call('/account/unknown',{headers:{Cookie:f.sid}});assert.equal(missing.status,404);assert.equal(await missing.text(),'Not found.');

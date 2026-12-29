@@ -167,7 +167,7 @@ test('retry after cancellation completes the original Run authorization', async 
     const retryPath = body.match(/name="return_to" value="([^"]+)"/)[1];
     assert.equal(retryPath, returnTo);
     const login = await f.start({ returnTo: retryPath, csrf: body.match(/name="csrf" value="([^"]+)"/)[1],
-      cookie: cookie(form, '__Host-acct_oauth') });
+      cookie: cookie(form, '__Host-acct_start') });
     const done = await f.callback(login);
     assert.equal(done.headers.get('Location'), returnTo);
     const resume = await f.call(returnTo, { headers: { Cookie: cookie(done, '__Host-acct_sid') + '; ' + continuation } });

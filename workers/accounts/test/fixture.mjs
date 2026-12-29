@@ -9,7 +9,7 @@ const origin = 'https://accounts.example.test';
 const rawToken = 'ghu_fixture_secret_token';
 const refreshToken = 'ghr_fixture_secret_refresh';
 const sha = (value) => createHash('sha256').update(value).digest('hex');
-const cookie = (response, name) => response.headers.getSetCookie().find((s) => s.startsWith(`${name}=`))?.split(';')[0];
+const cookie = (response, name) => response.headers.getSetCookie().find((s) => s.startsWith(`${name}=`) || (['__Host-acct_start', '__Host-acct_authorize', '__Host-acct_manage'].includes(name) && s.startsWith(name + '_')))?.split(';')[0];
 
 function fixture() {
   const db = new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys=ON');
@@ -62,7 +62,7 @@ function fixture() {
   async function form(returnTo = '/') {
     const response = await call(`/login?return_to=${encodeURIComponent(returnTo)}`); assert.equal(response.status, 200);
     const html = await response.text();
-    return { cookie: cookie(response, '__Host-acct_oauth'), csrf: html.match(/name="csrf" value="([^"]+)"/)[1], returnTo, response };
+    return { cookie: cookie(response, '__Host-acct_start'), csrf: html.match(/name="csrf" value="([^"]+)"/)[1], returnTo, response };
   }
   async function start(input = undefined, headerPatch = {}) {
     const f = input ?? await form();

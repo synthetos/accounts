@@ -8,7 +8,7 @@ import { check, HttpError, key, seal, single, unseal } from './security.ts';
 import { Store } from './store.ts';
 import { confidentialClient } from './client-auth.ts';
 
-const CONTINUATION = '__Host-acct_authorize';
+const CONTINUATION = '__Host-acct_authorize_';
 export interface ExchangeContext { redirectUri: string; deviceRecordId: string; sharedComputer?: boolean }
 export interface SessionView {
   role: Role; capabilities: Capability[];
@@ -153,10 +153,10 @@ async function issueToken(client: Client, env: Env, now: number, guards: Guards)
     { headers: { Pragma: 'no-cache' } });
 }
 
-function continuation(request: Request, url: URL) {
+async function continuation(request: Request, url: URL) {
   const resume = url.pathname.slice('/authorize/resume/'.length);
   check(resume.length === 64 && !/[^a-f0-9]/.test(resume) && !url.search);
-  const nonce = readHostCookie(request.headers.get('Cookie'), CONTINUATION); check(nonce);
+  const nonce = readHostCookie(request.headers.get('Cookie'), CONTINUATION + await hashToken(resume)); check(nonce);
   return { resume, nonce };
 }
 
@@ -180,7 +180,7 @@ export async function oidc(request: Request, env: Env, now: number, guards: Guar
     const accountHash = accountToken ? await hashToken(accountToken) : null;
     const account = accountHash ? await new Store(env.IDENTITY).validate(accountHash, now) : null;
     let flow: Authorization;
-    let clearContinuation = false;
+    let clearContinuation: string | null = null;
     if (url.pathname === '/authorize') {
       flow = await authorization(url.searchParams, store);
       if (account === null || accountHash === null) {
@@ -193,20 +193,20 @@ export async function oidc(request: Request, env: Env, now: number, guards: Guar
         const nonce = randomToken(); const hash = await hashToken(resume); const nonceHash = await hashToken(nonce);
         await store.startResume(hash, nonceHash, await seal(url.searchParams.toString(), stateKey, `${origin}|${hash}|${nonceHash}`), now);
         return new Response(null, { status: 303, headers: { Location: `/login?return_to=/authorize/resume/${resume}`,
-          'Set-Cookie': hostCookie(CONTINUATION, nonce, { sameSite: 'Lax', maxAge: 600 }) } });
+          'Set-Cookie': hostCookie(CONTINUATION + hash, nonce, { sameSite: 'Lax', maxAge: 600 }) } });
       }
     } else {
-      const { resume, nonce } = continuation(request, url);
+      const { resume, nonce } = await continuation(request, url);
       if (account === null || accountHash === null) return new Response(null, { status: 303, headers: { Location: `/login?return_to=${url.pathname}` } });
       const hash = await hashToken(resume); const nonceHash = await hashToken(nonce);
       const encrypted = await store.consumeResume(hash, nonceHash, now);
       flow = await authorization(new URLSearchParams(await unseal(encrypted, stateKey, `${origin}|${hash}|${nonceHash}`)), store);
-      clearContinuation = true;
+      clearContinuation = CONTINUATION + hash;
     }
     check(accountHash !== null);
     const code = randomToken(); await store.issue(await hashToken(code), accountHash, flow, now);
     const target = new URL(flow.redirectUri); target.searchParams.set('code',code); target.searchParams.set('state',flow.state);
-    const headers = new Headers({ Location: target.href }); if (clearContinuation) headers.set('Set-Cookie', clearHostCookie(CONTINUATION,'Lax'));
+    const headers = new Headers({ Location: target.href }); if (clearContinuation) headers.set('Set-Cookie', clearHostCookie(clearContinuation,'Lax'));
     return new Response(null, { status: 303, headers });
   }
 }

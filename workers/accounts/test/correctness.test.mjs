@@ -31,7 +31,7 @@ test('switching GitHub accounts resumes the original Run request and asks for th
   const html = await form.text();
   assert.match(html, /Continue to Synthetos Run/);
   const action = html.match(/<form method="post" action="([^"]+)"/)[1];
-  const response = await f.call(action, { method: 'POST', headers: { ...post, Cookie: cookie(form, '__Host-acct_oauth') + '; ' + continuation },
+  const response = await f.call(action, { method: 'POST', headers: { ...post, Cookie: cookie(form, '__Host-acct_start') + '; ' + continuation },
     body: new URLSearchParams({ csrf: html.match(/name="csrf" value="([^"]+)"/)[1], return_to: returnTo }) });
   const github = new URL(response.headers.get('Location'));
   assert.equal(github.searchParams.get('prompt'), 'select_account');
