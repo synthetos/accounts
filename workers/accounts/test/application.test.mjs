@@ -74,7 +74,7 @@ test('production clock and provider defaults build a usable login without contac
     const csrf=(await response.text()).match(/name="csrf" value="([^"]+)"/)[1];
     assert.equal(Number(csrf.split('.')[0]),f.now+600);
     const submitted=await app.fetch(new Request(origin+'/login',{method:'POST',headers:{Origin:origin,
-      Cookie:cookie(response,'__Host-acct_oauth'),'Content-Type':'application/x-www-form-urlencoded'},
+      Cookie:cookie(response,'__Host-acct_start'),'Content-Type':'application/x-www-form-urlencoded'},
       body:new URLSearchParams({csrf,return_to:'/'})}),f.env);
     assert.equal(submitted.status,303);
     const target=new URL(submitted.headers.get('Location'));

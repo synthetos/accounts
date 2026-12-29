@@ -22,10 +22,10 @@ test('anonymous authorization distinguishes silent, interactive and invalid resu
   const interactive = await f.call('/authorize?' + params);
   assert.equal(interactive.status, 303);
   assert.match(interactive.headers.get('Location'), /^\/login\?return_to=\/authorize\/resume\/[0-9a-f]{64}$/);
-  assert.match(interactive.headers.get('Set-Cookie'), /^__Host-acct_authorize=/);
+  assert.match(interactive.headers.get('Set-Cookie'), /^__Host-acct_authorize_[a-f0-9]{64}=/);
   assert.equal(rate.mock.callCount(), 1);
 
-  const path = '/authorize/resume/' + 'a'.repeat(64);
+  const path = interactive.headers.get('Location').split('return_to=')[1];
   const headers = { Cookie: interactive.headers.get('Set-Cookie').split(';')[0] };
   assert.equal((await f.call(path)).status, 400);
   for (const invalid of ['/authorize/resume/bad', '/authorize/resume/' + 'z'.repeat(64), path + '?q=1']) {

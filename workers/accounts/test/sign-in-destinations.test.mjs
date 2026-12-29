@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { signInRoutes } from '../src/sign-in.ts';
 import { HttpError } from '../src/security.ts';
-import { origin } from './fixture.mjs';
+import { origin, sha } from './fixture.mjs';
 
 const forms = { now: 100, token: async () => 'csrf' };
 const destination = 'https://run.example.test/callback';
@@ -13,7 +13,7 @@ test('A Run heading needs one matching registered callback and the Run client', 
   for (const [client, callbacks] of [
     ['other', [destination]], ['run', [destination, 'other']], ['run', { 0: destination, length: 1 }],
   ]) {
-    const request = new Request(login, { headers: { Cookie: '__Host-acct_authorize=' + nonce } });
+    const request = new Request(login, { headers: { Cookie: '__Host-acct_authorize_' + sha('key') + '=' + nonce } });
     const store = { peekResume: async () => ({ runCallbacks: JSON.stringify(callbacks) }) };
     const decrypt = async () => new URLSearchParams({ client_id: client, redirect_uri: destination }).toString();
     const res = await signInRoutes(request, store, forms, { origin, decrypt });
@@ -23,7 +23,7 @@ test('A Run heading needs one matching registered callback and the Run client', 
 
 test('Without a callback registration the login page does not decrypt the continuation', async t => {
   const decrypt = t.mock.fn();
-  const request = new Request(login, { headers: { Cookie: '__Host-acct_authorize=' + nonce } });
+  const request = new Request(login, { headers: { Cookie: '__Host-acct_authorize_' + sha('key') + '=' + nonce } });
   const store = { peekResume: async () => ({ request_enc: 'sealed', runCallbacks: null }) };
   const res = await signInRoutes(request, store, forms, { origin, decrypt });
   assert.equal(res.status, 200);

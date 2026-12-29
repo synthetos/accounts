@@ -35,7 +35,7 @@ there is no active accounts session. Other malformed requests fail locally witho
 redirecting to caller-controlled destinations.
 
 When sign-in is needed, accounts saves an AES-GCM encrypted continuation, bound to
-an independent `__Host-acct_authorize` nonce cookie. Its random `/authorize/resume/`
+an independent `__Host-acct_authorize_<resume hash>` nonce cookie. Its random `/authorize/resume/`
 path fits the existing local-only login return-path rule. It expires in ten minutes,
 is consumed once, and revalidates client registration before issuing a code.
 No RP state or nonce is stored in plaintext in that continuation. Continuation

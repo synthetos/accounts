@@ -10,14 +10,16 @@ import { cancelledSignIn, expiredLink, loginForm } from './sign-in-page.ts';
 const SESSION = '__Host-acct_sid';
 const PREAUTH = '__Host-acct_oauth';
 // Each pending GitHub return owns its nonce, independent of other login tabs.
+const startCookie = async (csrf: string) => '__Host-acct_start_' + await hashToken(csrf);
 const returnCookie = (stateHash: string) => PREAUTH + '_' + stateHash;
 
 // Inspect the continuation without spending it. Only /authorize/resume/ may consume it.
 async function continuation(request: Request, path: string, store: Store, now: number) {
   if (!path.startsWith('/authorize/resume/')) return null;
-  const nonce = readHostCookie(request.headers.get('Cookie'), '__Host-acct_authorize');
+  const resume = path.slice('/authorize/resume/'.length);
+  const hash = await hashToken(resume);
+  const nonce = readHostCookie(request.headers.get('Cookie'), '__Host-acct_authorize_' + hash);
   if (!nonce) return null;
-  const hash = await hashToken(path.slice('/authorize/resume/'.length));
   const nonceHash = await hashToken(nonce);
   const row = await store.peekResume(hash, nonceHash, now);
   return row && { ...row, hash, nonceHash };
@@ -53,17 +55,16 @@ function callbackFields(url: URL) {
   return { state, cancelled, code };
 }
 
-function toProvider(destination: string, stateHash: string, nonce: string) {
+function toProvider(destination: string, stateHash: string, nonce: string, start: string) {
   const headers = new Headers({ Location: destination });
   headers.append('Set-Cookie', hostCookie(returnCookie(stateHash), nonce, { sameSite: 'Lax', maxAge: 600 }));
-  headers.append('Set-Cookie', clearHostCookie(PREAUTH, 'Lax'));
+  headers.append('Set-Cookie', clearHostCookie(start, 'Lax'));
   return response(null, 303, headers);
 }
 
 export async function signInRoutes(request: Request, store: Store, forms: SessionForms, oauth: OAuthFlow): Promise<Response | null> {
   const url = new URL(request.url);
-  const { origin, callback, provider } = oauth;
-  const { now } = forms;
+  const { origin, callback, provider } = oauth; const { now } = forms;
   const selectAccount = url.searchParams.get('switch') === '1';
   const loginAction = selectAccount ? 'switch' : 'login';
 
@@ -78,12 +79,13 @@ export async function signInRoutes(request: Request, store: Store, forms: Sessio
     const csrf = await forms.token(nonce, `${loginAction}:${returnTo}`);
     const heading = await runCue(flow, oauth) || 'Sign in to Synthetos';
     return response(page(loginForm({ heading, action: selectAccount ? '/login?switch=1' : '/login' }, store.openSignup, csrf, returnTo)),
-      200, { 'Set-Cookie': hostCookie(PREAUTH, nonce, { sameSite: 'Lax', maxAge: 600 }) }, { html: true, loginForm: true });
+      200, { 'Set-Cookie': hostCookie(await startCookie(csrf), nonce, { sameSite: 'Lax', maxAge: 600 }) }, { html: true, loginForm: true });
   }
 
   async function startLogin(): Promise<Response> {
-    const nonce = readHostCookie(request.headers.get('Cookie'), PREAUTH); check(nonce, 403);
     const body = await forms.read();
+    const start = await startCookie(body.get('csrf') ?? '');
+    const nonce = readHostCookie(request.headers.get('Cookie'), start); check(nonce, 403);
     const returnTo = returnPath(single(body, 'return_to'), origin);
     await forms.verify(nonce, `${loginAction}:${returnTo}`, body);
     await forms.limitLogin();
@@ -92,7 +94,7 @@ export async function signInRoutes(request: Request, store: Store, forms: Sessio
     const encrypted = await oauth.encrypt(pkce.verifier, `${stateHash}|${nonceHash}`);
     await store.start({ state_hash: stateHash, browser_nonce_hash: nonceHash, pkce_verifier_enc: encrypted,
       return_to: returnTo, created_at: now }, callback, now);
-    return toProvider(provider.authorizeUrl(state, pkce.challenge, { selectAccount }), stateHash, oauthNonce);
+    return toProvider(provider.authorizeUrl(state, pkce.challenge, { selectAccount }), stateHash, oauthNonce, start);
   }
 
   async function denied(error: unknown, destination: string, name: string): Promise<Response> {
