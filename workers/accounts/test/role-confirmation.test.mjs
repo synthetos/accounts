@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { adminFixture } from './roles-fixture.mjs';
 import { directory } from './people-load.mjs';
 
-const confirmation = /Saved\. @new-person is now tester\. <a href="#audit">View role history<\/a>/;
+const confirmation = /Saved\. @new-person was assigned the tester role\. <a href="#audit">View role history<\/a>/;
 
 test('only a recent change by this administrator confirms a save', async t => {
   const f = await adminFixture();
@@ -43,7 +43,7 @@ test('the confirmation survives the last matching person leaving the page', asyn
   const back = await f.admin(res.headers.get('Location'));
   assert.equal(back.status, 303);
   const lastLogin = 'person-' + ids.at(-1).slice(-3);
-  assert.ok((await (await f.admin(back.headers.get('Location'))).text()).includes(`Saved. @${lastLogin} is now tester.`));
+  assert.ok((await (await f.admin(back.headers.get('Location'))).text()).includes(`Saved. @${lastLogin} was assigned the tester role.`));
 });
 
 test('the receipt describes its own change even after a later removal', async t => {
@@ -51,7 +51,7 @@ test('the receipt describes its own change even after a later removal', async t 
   t.after(f.close);
   const grant = await f.add();
   const removal = await f.change('45678', 'remove');
-  assert.match(await (await f.admin(removal.headers.get('Location'))).text(), /Saved\. @new-person no longer has access\./);
+  assert.match(await (await f.admin(removal.headers.get('Location'))).text(), /Saved\. @new-person’s access was removed\./);
   assert.match(await (await f.admin(grant.headers.get('Location'))).text(), confirmation);
 });
 

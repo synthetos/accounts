@@ -20,7 +20,7 @@ test('People escapes display labels in text and role controls', () => {
   const login = '"><svg onload=alert(1)>';
   const html = peoplePage([{ ...person, login, name: "O'Neil & <b>" }],
     [{ ...event, actor: login, reason: '</td><script>' }], '', { csrf: 'csrf', saved: { login, role: 'tester' } });
-  assert.ok(html.includes('Saved. @&quot;&gt;&lt;svg onload=alert(1)&gt; is now tester.'));
+  assert.ok(html.includes('Saved. @&quot;&gt;&lt;svg onload=alert(1)&gt; was assigned the tester role.'));
   assert.ok(html.includes('aria-label="Role for @&quot;&gt;&lt;svg onload=alert(1)&gt;"'));
   assert.ok(html.includes('<span class="secondary">O&#39;Neil &amp; &lt;b&gt;</span>'));
   assert.ok(html.includes('<td data-label="Changed by">@&quot;&gt;&lt;svg onload=alert(1)&gt;</td>'));

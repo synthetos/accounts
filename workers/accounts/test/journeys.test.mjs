@@ -75,9 +75,9 @@ test('a later change to the same person supersedes the receipt even within the s
   const receipt = (await f.add('member')).headers.get('Location').split('#')[0];
   const page = async () => (await f.admin(receipt)).text();
   await f.change('12345', 'admin');
-  assert.match(await page(), /Saved. @new-person is now member/);
+  assert.match(await page(), /Saved. @new-person was assigned the member role/);
   await f.change('45678', 'tester');
   const updated = await page();
-  assert.doesNotMatch(updated, /Saved. @new-person is now member/);
+  assert.doesNotMatch(updated, /Saved. @new-person was assigned the member role/);
   assert.match(updated, /class="badge">tester/);
 });

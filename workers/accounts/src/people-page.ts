@@ -106,7 +106,9 @@ function peopleSection(people: Person[], search: string, csrf: string | null, { 
   const query = peopleQuery(search, filter);
   const rows = people.slice(0, PEOPLE_PAGE_SIZE).map(person => personRow(person, csrf, query));
   return h('section', null, h('h3', { id: 'search', tabindex: '-1' }, 'People'),
-    saved && h('p', { role: 'status' }, `Saved. @${saved.login} ${saved.role === null ? 'no longer has access' : 'is now ' + saved.role}. `, h('a', { href: '#audit' }, 'View role history')),
+    saved && h('p', { role: 'status' }, `Saved. @${saved.login}`,
+      saved.role === null ? '’s access was removed. ' : ` was assigned the ${saved.role} role. `,
+      h('a', { href: '#audit' }, 'View role history')),
     searchForm(search, filter), line,
     table(`Up to ${PEOPLE_PAGE_SIZE} people per page. The last admin must keep access.`, columns, rows, 'No people found.'), line,
     pagination(search, filter, people.length > PEOPLE_PAGE_SIZE));
