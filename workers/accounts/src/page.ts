@@ -54,7 +54,7 @@ export const USERNAME_HINT = 'Use up to 39 letters, numbers or hyphens for the G
 
 /** Browser-only recovery text. Never echo a callback URL, state or provider message. */
 export function signInProblem(path: string, status: number, message: string, resume = ''): string | null {
-  if (path === '/admin/people' && status === 403 && message === 'Access denied.') {
+  if ((path === '/admin/people' || path.startsWith('/admin/people/')) && status === 403 && message === 'Access denied.') {
     return notice('Access denied', 'Only admins and moderators can view People. Check which account you’re using.', 'account');
   }
   if (path === '/admin/people' && status === 400 && message === 'request_refused') {
