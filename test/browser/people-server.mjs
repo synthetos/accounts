@@ -12,8 +12,10 @@ const samples = [
   ['67890', 'sam-moderator', 'Sam Rivera', 'moderator'],
 ];
 for (const [subject, login, displayName, role] of samples) {
-  await f.roles.change(f.hash, subject, role, `Approved ${role} access`, f.now,
-    { subject, login, displayName, avatarUrl: null });
+  await f.roles.change(f.hash, {
+    target: subject, role, reason: `Approved ${role} access`, now: f.now,
+    source: { subject, login, displayName, avatarUrl: null },
+  });
 }
 f.db.exec("UPDATE identities SET login='owner-fixture' WHERE provider_subject='12345'");
 f.db.exec("UPDATE users SET display_name='Account Owner' WHERE id=(SELECT user_id FROM identities WHERE provider_subject='12345')");
