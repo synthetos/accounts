@@ -24,6 +24,15 @@ async function attempt(t, login, lookupPerson) {
   return { html, status: reply.status };
 }
 
+test('invalid usernames stay in the form with guidance before lookup', async t => {
+  const lookup = t.mock.fn();
+  const result = await attempt(t, 'bad "user"', lookup);
+  assert.equal(result.status, 400);
+  assert.match(result.html, /value="bad &quot;user&quot;"/);
+  assert.match(result.html, /aria-invalid="true"/);
+  assert.equal(lookup.mock.callCount(), 0);
+});
+
 test('a network failure restores the form without exposing upstream details', async t => {
   const result = await attempt(t, '@alex', async () => { throw new TypeError('private upstream detail'); });
   assert.equal(result.status, 502);

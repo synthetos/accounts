@@ -111,9 +111,10 @@ function addError(body: URLSearchParams, status: number, message: string): Accou
 
 async function lookupAdd(body: URLSearchParams, { guards, session, browser }: ChangeContext,
   lookup: (login: string) => Promise<ProviderProfile>): Promise<ProviderProfile | AccountResponse> {
-  const typed = single(body, 'login');
-  const login = typed.replace(/^@/, '');
-  check(/^[a-zA-Z0-9-]{1,39}$/.test(login));
+  const login = single(body, 'login').replace(/^@/, '');
+  const valid = /^[a-zA-Z0-9-]{1,39}$/.test(login);
+  if (!valid && browser) return addError(body, 400, 'Check the GitHub username.');
+  check(valid);
   await guards.rate.people(session.id);
   try { return await lookup(login); }
   catch (error) {
