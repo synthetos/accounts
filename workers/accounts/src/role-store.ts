@@ -51,7 +51,9 @@ export class RoleStore extends PrimaryStore {
   async confirmsChange(id: string, actor: string, now: number): Promise<SavedChange | null> {
     return this.q(`SELECT COALESCE(i.login,a.github_id) AS login, a.new_role AS role
       FROM role_audit a LEFT JOIN identities i ON i.provider='github' AND i.provider_subject=a.github_id
-      WHERE a.id=? AND a.actor_id=? AND a.at BETWEEN ? AND ?`, id, actor, now - 60, now).first<SavedChange>();
+      WHERE a.id=? AND a.actor_id=? AND a.at BETWEEN ? AND ?
+      AND NOT EXISTS (SELECT 1 FROM role_audit later WHERE later.user_id=a.user_id AND later.rowid>a.rowid)`,
+    id, actor, now - 60, now).first<SavedChange>();
   }
 
   async removedSelf(id: string, actor: string): Promise<boolean> {
