@@ -1,7 +1,8 @@
 import { peopleQuery } from './people-query.ts';
 import { formHtml } from './form-html.ts';
 import { Fragment, jsx as h, type JSXNode } from 'hono/jsx';
-import { ROLES } from './roles.ts';
+import { ROLES, type Role } from './roles.ts';
+import { USERNAME_HINT } from './page.ts';
 import { PEOPLE_PAGE_SIZE, type PeopleFilter, type Person, type RoleAudit, type SavedChange } from './role-store.ts';
 
 const line = '\n    ';
@@ -16,8 +17,8 @@ function hidden(name: string, value: string) {
   return h('input', { type: 'hidden', name, value });
 }
 
-function reason(placeholder: string) {
-  return h('input', { name: 'reason', required: true, maxlength: '500', placeholder });
+function reason(placeholder: string, value?: string) {
+  return h('input', { name: 'reason', required: true, maxlength: '500', placeholder, value });
 }
 
 function changeForm(person: Person, csrf: string, query: string) {
@@ -60,15 +61,24 @@ function pagination(search: string, { role, page }: PeopleFilter, more: boolean)
     page > 1 && link(page - 1, 'Previous'), line, h('span', null, 'Page ', page), more && link(page + 1, 'Next'));
 }
 
-function addPerson(csrf: string) {
+interface AddRetry { login: string; role: Role; reason: string; message: string; invalid: boolean }
+
+export function retryAddPerson(csrf: string, retry: AddRetry): string {
+  return formHtml(h(Fragment, null, h('a', { href: '/admin/people' }, 'Back to People'),
+    h('h2', null, 'People & access'), addPerson(csrf, retry)));
+}
+
+function addPerson(csrf: string, retry?: AddRetry) {
   return h('section', null, h('h3', null, 'Add person'),
-    h('p', null, 'Enter a GitHub username. Choose a role and give a reason.'), line,
+    retry ? h('p', { id: 'login-error', role: 'alert' }, h('strong', null, retry.message), ' ', USERNAME_HINT)
+      : h('p', null, 'Enter a GitHub username. Choose a role and give a reason.'), line,
     h('form', { method: 'post', action: '/admin/people/add', class: 'add-form' }, hidden('csrf', csrf), line,
       h('label', null, 'GitHub username', h('input', {
         name: 'login', required: true, maxlength: '40', placeholder: '@username', autocomplete: 'off',
+        ...(retry && { value: retry.login, 'aria-describedby': 'login-error', 'aria-invalid': retry.invalid ? 'true' : undefined }),
       })), line,
-      h('label', null, 'Role', h('select', { name: 'role' }, choices('member'))), line,
-      h('label', null, 'Reason', reason('Why grant access?')), line,
+      h('label', null, 'Role', h('select', { name: 'role' }, choices(retry?.role ?? 'member'))), line,
+      h('label', null, 'Reason', reason('Why grant access?', retry?.reason)), line,
       h('button', { type: 'submit' }, 'Add person')));
 }
 
