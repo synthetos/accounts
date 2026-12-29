@@ -52,7 +52,9 @@ async function sessionRow(entry: Dashboard['sessions'][number], sessionId: strin
   const app = entry.client === 'run' ? 'Run' : entry.client === 'accounts' ? 'Accounts' : entry.client;
   const current = entry.id === sessionId;
   const device = entry.device || 'Unknown device';
-  const label = current ? 'Sign out of this session' : `Sign out of ${app} on ${device}. Last used ${labelTime(entry.seen)}`;
+  const action = current ? 'Sign out of this session' : `Sign out of ${app} on ${device}. Last used ${labelTime(entry.seen)}`;
+  const country = entry.country ?? 'Not recorded';
+  const label = `${action}. Country: ${country}. Signed in ${labelTime(entry.created)}`;
   const revoke = await form('/account/sessions/revoke', `revoke:${entry.id}`, 'Sign out', {
     field: { name: 'session', value: entry.id }, label,
   });
@@ -61,7 +63,7 @@ async function sessionRow(entry: Dashboard['sessions'][number], sessionId: strin
     jsx('td', { 'data-label': 'Device' }, device),
     jsx('td', { 'data-label': 'Last used' }, labelTime(entry.seen)), '\n      ',
     jsx('td', { 'data-label': 'Signed in' }, labelTime(entry.created)),
-    jsx('td', { 'data-label': 'Country' }, entry.country ?? 'Not recorded'),
+    jsx('td', { 'data-label': 'Country' }, country),
     jsx('td', null, revoke));
 }
 

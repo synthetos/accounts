@@ -9,12 +9,12 @@ import { browserFallback, formProblem, missingPage } from '../src/recovery.ts';
 import { signInRoutes } from '../src/sign-in.ts';
 import { fixture, sha, origin, cookie } from './fixture.mjs';
 
-// SHA-256 of the renderer at 315ec8e with the account chooser retry. Include whitespace and attribute order.
+// Rendered HTML including account chooser retry and session labels, whitespace and attribute order.
 const expected = {
-  "dashboard-admin-100": "e27cca98c19af50d2fe0924b927e3530d9ebecc90206637c07766a30640e6241",
-  "dashboard-tester-100": "78bf5e311b7f27699d391313cf85e297998487045ce8b9fe11836cb2c72c6a86",
-  "dashboard-moderator-100": "564cf8398ba3a3ab983cbdcdd6b95e885eb799125ceebdf8cbdcdf49e55b6279",
-  "dashboard-member-100": "1e97f61ed540322007e0433a8cc089d09fe4e38f0dac5c9a792fec973e18ce56",
+  "dashboard-admin-100": "1d96bf72823449d8b690ab259859b86c98e0338aa50645168f29dfe07c943207",
+  "dashboard-tester-100": "6c49554666ad813143002c13ebe914340a8b6fad4a243499b5f3932f9f63eb82",
+  "dashboard-moderator-100": "73e960941a107e816d3961688040c8156f312a6aa2bb3718e218311bec48e391",
+  "dashboard-member-100": "53f2d68841e354f7f31746f346c46be9c897a1f8921533283f59fd284d353147",
   "dashboard-member-0": "228ac6b9cfbc8c3f4cdc811b1fd4b8620090e5f5452263060c6066221fa1a44e",
   "view": "998569e0a874f777f5a85099617853bdd839c25efbe02e8d542ffca35abcaf8e",
   "edit": "6a295da9649064bc0be0de818d8ac0fa30b96344cbf34ce079d89317446e00f0",

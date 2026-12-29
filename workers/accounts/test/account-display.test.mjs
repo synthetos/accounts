@@ -6,6 +6,16 @@ import { key, keyedHash } from '../src/security.ts';
 import { rateLimits } from '../src/middleware/rate.ts';
 import { fixture, origin } from './fixture.mjs';
 
+test('session sign-out controls name the country and sign-in time even with identical last use', async () => {
+  const sessions = ['US', 'CA'].map((country, i) => ({
+    client: 'accounts', id: String(i), device: 'Chrome', country, created: 40 + i, seen: 50,
+  }));
+  const dashboard = { identities: [], name: 'Alice', roleChanged: false, step_up_at: null, sessions };
+  const result = await accountPage(dashboard, 100, { role: 'member', id: '0' }, await key(rateKey, 'HMAC'));
+  assert.match(result.body, /aria-label="Sign out of this session[^"]*US[^"]*Signed in 1970-01-01 00:00:40 UTC/);
+  assert.match(result.body, /aria-label="Sign out of Accounts on Chrome[^"]*CA[^"]*Signed in 1970-01-01 00:00:41 UTC/);
+});
+
 const rateKey = Buffer.alloc(32).toString('base64url');
 
 test('The dashboard names other apps and announces a role change without assuming verification', async () => {
