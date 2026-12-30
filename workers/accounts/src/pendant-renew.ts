@@ -74,8 +74,8 @@ export class PhoneRenewals extends PrimaryStore {
       check(false,400,'invalid_grant');
     }
     // Another grace request may have retired our replacement before this read.
-    const row = await this.q(`SELECT id AS sid,user_id AS sub FROM sessions WHERE ${MATCH} AND ${ACTIVE}`,
-      next,next,now-WEEK,client,now,now,now).first<{sid:string;sub:string}>();
+    const row = await this.q(`SELECT id AS sid,user_id AS sub,client FROM sessions WHERE ${MATCH} AND ${ACTIVE}`,
+      next,next,now-WEEK,client,now,now,now).first<{sid:string;sub:string;client:string}>();
     check(row,400,'invalid_grant');
     return {...row,refresh};
   }

@@ -54,7 +54,7 @@ async function renew(ctx:Context, body:URLSearchParams) {
   const {id,platform,sessions} = await phoneClient(ctx,body);
   const signer = await signing(ctx.env);
   const result = await sessions.renew(id,single(body,'refresh_token'),ctx.now);
-  const access = await signAccessToken(ctx.env,{platform,sub:result.sub,sid:result.sid},ctx.now,signer);
+  const access = await signAccessToken(ctx.env,{platform,client:result.client,sub:result.sub,sid:result.sid},ctx.now,signer);
   return Response.json({access_token:access,token_type:'Bearer',expires_in:ACCESS_SECONDS,
     refresh_token:result.refresh,scope:'openid run.pendant'},{headers:{Pragma:'no-cache'}});
 }
@@ -88,7 +88,7 @@ async function phoneGrant(request:Request, ctx:Context, guards:Guards) {
     iss:config.issuer, sub:row.sub, aud:clientId, iat:ctx.now, exp:ctx.now+60, auth_time:row.auth_at,
     identities:JSON.parse(row.identities_json) as Identity[], nonce:row.nonce as string,
   },signer.privateKey,signer.kid);
-  const access = await signAccessToken(ctx.env,{platform:client.platform,sub:row.sub,sid:row.id},ctx.now,signer);
+  const access = await signAccessToken(ctx.env,{platform:client.platform,client:row.client,sub:row.sub,sid:row.id},ctx.now,signer);
   return Response.json({access_token:access,token_type:'Bearer',expires_in:ACCESS_SECONDS,
     refresh_token:refresh,id_token:id,scope:'openid run.pendant'},{headers:{Pragma:'no-cache'}});
 }

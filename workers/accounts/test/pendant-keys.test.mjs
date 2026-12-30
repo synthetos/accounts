@@ -12,7 +12,7 @@ async function rotation(t) {
   const read = async () => (await (await oidc(new Request(origin+'/jwks'),f.env,f.now,{})).json()).keys;
   const pair = await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
   const next = await crypto.subtle.exportKey('jwk',pair.publicKey);
-  const sign = () => signAccessToken(f.env,{platform:'android',sub:'usr_01ARZ3NDEKTSV4RRFFQ69G5FAV',sid:'test'},f.now);
+  const sign = () => signAccessToken(f.env,{platform:'android',client:'run-pendant-android',sub:'usr_01ARZ3NDEKTSV4RRFFQ69G5FAV',sid:'test'},f.now);
   return {f,next,read,sign};
 }
 

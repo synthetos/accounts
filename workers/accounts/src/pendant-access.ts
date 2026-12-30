@@ -10,7 +10,7 @@ const environments = [
   { issuer:'https://staging.accounts.synthetos.com', audience:'https://staging.run.synthetos.com/api/pendant', clients },
 ] as const;
 
-type AccessSession = { platform:keyof typeof clients; sub:string; sid:string };
+type AccessSession = { platform:keyof typeof clients; client:string; sub:string; sid:string };
 
 export function pendantConfig(env:Env) {
   const config = environments.find(entry=>entry.issuer === env.ACCOUNT_ORIGIN);
@@ -28,6 +28,7 @@ export async function signAccessToken(env:Env, session:AccessSession, now:number
   const config = pendantConfig(env);
   check(Number.isSafeInteger(now) && now >= 0 && Number.isSafeInteger(now+ACCESS_SECONDS));
   check(session.platform === 'android' || session.platform === 'ios');
+  check(session.client === config.clients[session.platform]);
   check(typeof session.sub === 'string' && /^usr_[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(session.sub));
   check(typeof session.sid === 'string' && session.sid.length > 0);
   const {privateKey,kid} = signer ?? await signing(env);
