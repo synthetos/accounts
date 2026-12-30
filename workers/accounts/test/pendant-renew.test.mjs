@@ -167,6 +167,29 @@ test('renewal requires the same public client, a live session and run.connect',a
   }
 });
 
+test('a renewal one second before absolute expiry covers the last possible relay session',async t=>{
+  const {f,read,rotate,renew,first} = await start(t);
+  const end=read().abs_expires_at;
+  let current=first;
+  for(let i=0;i<3;i++) {
+    f.now+=29*day;
+    current=await rotate(current);
+  }
+  f.now=end-1;
+  const response=await renew(current);
+  assert.equal(response.status,200);
+  const data=await response.json();
+  const {iat,exp,sid}=claims(data.access_token);
+  assert.equal(iat,end-1);
+  assert.equal(exp,iat+300);
+  assert.equal(data.expires_in,300);
+  assert.equal(read().abs_expires_at,end);
+  f.now=exp+60+12*3600;
+  assert.equal(await f.rpc().pendantSessionActive(sid),'active');
+  f.now++;
+  assert.equal(await f.rpc().pendantSessionActive(sid),'revoked');
+});
+
 test('renewal cannot extend absolute expiry or revive an idle session',async t=>{
   const {f,read,rotate,renew} = await start(t);
   const end=read().abs_expires_at;
