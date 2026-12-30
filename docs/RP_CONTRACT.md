@@ -194,6 +194,10 @@ with the nonce) and `scope=openid run.pendant`. A renewal sends exactly
 fields except `id_token`. Both grants require an active user with `run.connect`.
 Loss of eligibility returns `invalid_grant`. Rate limits return 429 and revoke nothing.
 
+Replaying a used phone code with the same client ID, redirect URI and PKCE
+verifier returns `invalid_grant`. Accounts revokes the original session and
+records the event. A mismatch leaves the session untouched.
+
 Access tokens are ES256 JWTs with `typ=at+jwt` and exactly the claims `iss`, `aud`,
 `sub`, `client_id`, `scope=run.pendant`, `sid`, `jti`, `iat` and `exp = iat + 300`
 in integer seconds. They use the ID-token key set. Publish the next key through

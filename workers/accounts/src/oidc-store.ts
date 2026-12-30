@@ -103,6 +103,21 @@ export class OidcStore extends PrimaryStore {
     ]);
     check(results[0]?.meta.changes === 1 && results[1]?.meta.changes === 1, 403, 'authorization_refused');
   }
+  private phoneReplay(input:{codeHash:string;client:string;redirectUri:string;challenge:string}, attempt:string, now:number) {
+    const audit = 'aud_'+randomToken();
+    return [
+      this.q(`INSERT INTO security_audit(id,user_id,at,session_id,client,event)
+        SELECT ?,s.user_id,?,s.id,s.client,'session.code_replay'
+        FROM auth_codes c JOIN sessions s ON s.id=c.redemption_id AND s.user_id=c.user_id AND s.client=c.client
+        WHERE c.code_hash=? AND c.used_at IS NOT NULL AND c.redemption_id<>?
+          AND c.client=? AND c.redirect_uri=? AND c.code_challenge=?
+          AND (s.revoked_at IS NULL OR s.revoke_reason='evicted')`,
+      audit,now,input.codeHash,attempt,input.client,input.redirectUri,input.challenge),
+      this.q(`UPDATE sessions SET revoked_at=MAX(created_at,?),revoke_reason='code_replay'
+        WHERE id=(SELECT session_id FROM security_audit WHERE id=?)`,now,audit),
+    ];
+  }
+
   private evictPhone(id:string, now:number) {
     // Only a newly inserted session can select victims. Keep it even when timestamps tie.
     return this.q(`UPDATE sessions SET revoked_at=?,revoke_reason='evicted' WHERE id IN (
@@ -114,7 +129,10 @@ export class OidcStore extends PrimaryStore {
   async redeem(input: { codeHash: string; challenge: string; client: string; kind: string; secretHash: string | null;
     platform?: 'android' | 'ios';
     redirectUri: string; device: string | null; shared: boolean; tokenHash: string }, now: number): Promise<Session & { nonce: string | null }> {
-    const attempt = randomToken(); const id = `ses_${randomToken()}`;
+    // A phone code keeps its original session id across renewals. A fresh id
+    // distinguishes this grant from a replay in the same second.
+    const id = `ses_${randomToken()}`;
+    const attempt = input.platform ? id : randomToken();
     const idle = input.platform ? PENDANT_IDLE : input.shared ? 3600 : RP_IDLE;
     const absolute = input.platform ? PENDANT_ABSOLUTE : RP_ABSOLUTE;
     const result = await this.db.batch([
@@ -131,7 +149,7 @@ export class OidcStore extends PrimaryStore {
         SELECT ?,?,user_id,client,?,?,?,?,?,auth_at,?,step_up_at,(SELECT sign_in_identity_id FROM sessions WHERE id=auth_codes.origin_session_id),
         (SELECT ua_summary FROM sessions WHERE id=auth_codes.origin_session_id),(SELECT country FROM sessions WHERE id=auth_codes.origin_session_id) FROM auth_codes WHERE redemption_id=?`,
       input.tokenHash, id, input.device, now, now, now + idle, now + absolute, input.shared ? 1 : 0, attempt),
-      ...(input.platform ? [this.evictPhone(id,now)] : []),
+      ...(input.platform ? [this.evictPhone(id,now),...this.phoneReplay(input,attempt,now)] : []),
       this.q(`INSERT INTO security_audit(id,user_id,at,session_id,client,event)
         SELECT ?,user_id,?,id,client,'session.created' FROM sessions WHERE id=?`, `aud_${randomToken()}`, now, id),
     ]);

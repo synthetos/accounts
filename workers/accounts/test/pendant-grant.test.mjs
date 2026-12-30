@@ -42,8 +42,45 @@ test('one public code creates a bounded phone session and cannot be reused',asyn
   assert.equal(row.idle_expires_at-f.now,30*86400);
   assert.equal(row.abs_expires_at-f.now,90*86400);
   assert.deepEqual(await (await f.grant(flow)).json(),{error:'invalid_grant'});
-  assert.deepEqual(f.db.prepare('SELECT * FROM sessions WHERE id=?').get(access.sid),row);
+  assert.equal(f.db.prepare('SELECT revoke_reason FROM sessions WHERE id=?').get(access.sid).revoke_reason,'code_replay');
   assert.equal(f.db.prepare('SELECT count(*) n FROM sessions WHERE client=?').get(id.aud).n,1);
+});
+
+test('only a complete public code replay revokes the original session once, even after renewal',async t=>{
+  const f = await phoneFixture(t);
+  const flow = await f.phone();
+  const first = await (await f.grant(flow)).json();
+  const {sub,sid,client_id} = claims(first.access_token);
+  const other = await (await f.grant(await f.phone())).json();
+  const later = await f.phone('ios');
+  const session = id => f.db.prepare('SELECT * FROM sessions WHERE id=?').get(id);
+  const audit = () => f.db.prepare("SELECT * FROM security_audit WHERE event='session.code_replay'").all();
+  const before = session(sid);
+  for (const patch of [
+    {code_verifier:later.pkce.verifier},
+    {redirect_uri:later.params.get('redirect_uri')},
+    {client_id:later.params.get('client_id')},
+    {client_id:later.params.get('client_id'),redirect_uri:later.params.get('redirect_uri')},
+  ]) {
+    const response = await f.grant(flow,patch);
+    if (patch.code_verifier) assert.deepEqual(await response.json(),{error:'invalid_grant'});
+    else assert.ok([400,401].includes(response.status));
+    assert.deepEqual(session(sid),before);
+    assert.equal(audit().length,0);
+  }
+  const renewed = await f.post({grant_type:'refresh_token',client_id,refresh_token:first.refresh_token});
+  assert.equal(renewed.status,200);
+  f.now+=1;
+  for (let i=0;i<2;i++) {
+    const replay = await f.grant(flow);
+    assert.equal(replay.status,400);
+    assert.deepEqual(await replay.json(),{error:'invalid_grant'});
+    assert.equal(session(sid).revoke_reason,'code_replay');
+    assert.equal(session(sid).revoked_at,f.now);
+    assert.equal(await f.rpc().pendantSessionActive(sid),'revoked');
+    assert.equal(session(claims(other.access_token).sid).revoked_at,null);
+    assert.deepEqual(audit().map(row=>[row.user_id,row.session_id,row.client,row.at]),[[sub,sid,client_id,f.now]]);
+  }
 });
 
 test('a body secret without Basic authentication preserves the confidential 401 challenge',async t=>{
