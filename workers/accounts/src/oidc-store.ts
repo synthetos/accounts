@@ -1,4 +1,4 @@
-import type { Role } from './roles.ts';
+import { CONNECT_ROLES, type Role } from './roles.ts';
 import { randomToken } from '../../../packages/auth-core/src/index.ts';
 import { check } from './security.ts';
 import { PrimaryStore } from './primary-store.ts';
@@ -17,11 +17,29 @@ const SESSION_FIELDS = `(SELECT role FROM roles WHERE user_id=u.id) AS role,s.id
   (SELECT json_group_array(json_object('provider',provider,'id',provider_subject,'login',login)) FROM identities WHERE user_id=u.id) AS identities_json`;
 const RP_IDLE = 12 * 3600;
 const RP_ABSOLUTE = 7 * 86400;
+export const PENDANT_IDLE = 30 * 86400;
+const PENDANT_ABSOLUTE = 90 * 86400;
+const PHONE_GRANT = `AND length(auth_codes.nonce)>0 AND json_array_length(c.redirect_uris_json)=1
+  AND c.kind='binding' AND c.secret_hash IS NULL
+  AND EXISTS(SELECT 1 FROM public_clients p WHERE p.client=c.id AND p.platform=?)
+  AND EXISTS(SELECT 1 FROM roles WHERE user_id=auth_codes.user_id AND role IN (${CONNECT_ROLES}))`;
 const INTROSPECTION_LIMIT = 600;
 const INTROSPECTION_WINDOW = 60;
 
 /** Each instance starts with a primary read; no identity or session cache survives requests. */
 export class OidcStore extends PrimaryStore {
+  // Expiry and eviction prevent renewal but do not interrupt an existing link.
+  async pendantSessionActive(sid:string):Promise<'active'|'revoked'> {
+    if (typeof sid !== 'string' || !sid || sid.length > 128) return 'revoked';
+    const row = await this.q(`SELECT s.id FROM sessions s
+      JOIN public_clients p ON p.client=s.client
+      JOIN oauth_clients c ON c.id=p.client AND c.kind='binding' AND c.secret_hash IS NULL
+      JOIN users u ON u.id=s.user_id AND u.status='active'
+      JOIN roles r ON r.user_id=u.id AND r.role IN (${CONNECT_ROLES})
+      WHERE s.id=? AND (s.revoked_at IS NULL OR s.revoke_reason='evicted')`,sid).first();
+    return row ? 'active' : 'revoked';
+  }
+
   async publicClient(id: string, redirectUri: string) {
     const row = await this.q(`SELECT c.id,c.kind,c.secret_hash,c.redirect_uris_json,p.platform
       FROM oauth_clients c JOIN public_clients p ON p.client=c.id WHERE c.id=?`, id)
@@ -85,21 +103,53 @@ export class OidcStore extends PrimaryStore {
     ]);
     check(results[0]?.meta.changes === 1 && results[1]?.meta.changes === 1, 403, 'authorization_refused');
   }
+  private phoneReplay(input:{codeHash:string;client:string;redirectUri:string;challenge:string}, attempt:string, now:number) {
+    const audit = 'aud_'+randomToken();
+    return [
+      this.q(`INSERT INTO security_audit(id,user_id,at,session_id,client,event)
+        SELECT ?,s.user_id,?,s.id,s.client,'session.code_replay'
+        FROM auth_codes c JOIN sessions s ON s.id=c.redemption_id AND s.user_id=c.user_id AND s.client=c.client
+        WHERE c.code_hash=? AND c.used_at IS NOT NULL AND c.redemption_id<>?
+          AND c.client=? AND c.redirect_uri=? AND c.code_challenge=?
+          AND (s.revoked_at IS NULL OR s.revoke_reason='evicted')`,
+      audit,now,input.codeHash,attempt,input.client,input.redirectUri,input.challenge),
+      this.q(`UPDATE sessions SET revoked_at=MAX(created_at,?),revoke_reason='code_replay'
+        WHERE id=(SELECT session_id FROM security_audit WHERE id=?)`,now,audit),
+    ];
+  }
+
+  private evictPhone(id:string, now:number) {
+    // Only a newly inserted session can select victims. Keep it even when timestamps tie.
+    return this.q(`UPDATE sessions SET revoked_at=?,revoke_reason='evicted' WHERE id IN (
+      SELECT s.id FROM sessions s JOIN public_clients p ON p.client=s.client
+      WHERE s.user_id=(SELECT user_id FROM sessions WHERE id=?) AND s.id<>?
+        AND s.revoked_at IS NULL AND s.idle_expires_at>? AND s.abs_expires_at>?
+      ORDER BY s.last_seen_at DESC,s.id DESC LIMIT -1 OFFSET 7)`, now,id,id,now,now);
+  }
   async redeem(input: { codeHash: string; challenge: string; client: string; kind: string; secretHash: string | null;
+    platform?: 'android' | 'ios';
     redirectUri: string; device: string | null; shared: boolean; tokenHash: string }, now: number): Promise<Session & { nonce: string | null }> {
-    const attempt = randomToken(); const id = `ses_${randomToken()}`;
+    // A phone code keeps its original session id across renewals. A fresh id
+    // distinguishes this grant from a replay in the same second.
+    const id = `ses_${randomToken()}`;
+    const attempt = input.platform ? id : randomToken();
+    const idle = input.platform ? PENDANT_IDLE : input.shared ? 3600 : RP_IDLE;
+    const absolute = input.platform ? PENDANT_ABSOLUTE : RP_ABSOLUTE;
     const result = await this.db.batch([
       this.q(`UPDATE auth_codes SET used_at=?,redemption_id=? WHERE code_hash=? AND client=? AND redirect_uri=? AND code_challenge=?
         AND used_at IS NULL AND expires_at>? AND auth_at<=? AND origin_session_id IN
         (SELECT s.id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.client='accounts' AND ${ACTIVE} AND s.user_id=auth_codes.user_id)
         AND EXISTS(SELECT 1 FROM oauth_clients c,json_each(c.redirect_uris_json) r WHERE c.id=auth_codes.client
-          AND c.kind=? AND c.secret_hash IS ? AND r.type='text' AND r.value=auth_codes.redirect_uri)`,
-      now, attempt, input.codeHash, input.client, input.redirectUri, input.challenge, now, now, now, now, now, input.kind, input.secretHash),
+          AND c.kind=? AND c.secret_hash IS ? AND r.type='text' AND r.value=auth_codes.redirect_uri
+          ${input.platform ? PHONE_GRANT : ''})`,
+      now, attempt, input.codeHash, input.client, input.redirectUri, input.challenge, now, now, now, now, now,
+      input.kind, input.secretHash, ...(input.platform ? [input.platform] : [])),
       // A unique attempt marker, not used_at=now: two exchanges in the same second cannot both mint sessions.
       this.q(`INSERT INTO sessions(token_hash,id,user_id,client,device_record_id,created_at,last_seen_at,idle_expires_at,abs_expires_at,auth_at,shared_computer,step_up_at,sign_in_identity_id,ua_summary,country)
         SELECT ?,?,user_id,client,?,?,?,?,?,auth_at,?,step_up_at,(SELECT sign_in_identity_id FROM sessions WHERE id=auth_codes.origin_session_id),
         (SELECT ua_summary FROM sessions WHERE id=auth_codes.origin_session_id),(SELECT country FROM sessions WHERE id=auth_codes.origin_session_id) FROM auth_codes WHERE redemption_id=?`,
-      input.tokenHash, id, input.device, now, now, now + (input.shared ? 3600 : RP_IDLE), now + RP_ABSOLUTE, input.shared ? 1 : 0, attempt),
+      input.tokenHash, id, input.device, now, now, now + idle, now + absolute, input.shared ? 1 : 0, attempt),
+      ...(input.platform ? [this.evictPhone(id,now),...this.phoneReplay(input,attempt,now)] : []),
       this.q(`INSERT INTO security_audit(id,user_id,at,session_id,client,event)
         SELECT ?,user_id,?,id,client,'session.created' FROM sessions WHERE id=?`, `aud_${randomToken()}`, now, id),
     ]);

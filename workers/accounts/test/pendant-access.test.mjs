@@ -4,7 +4,7 @@ import { signAccessToken } from '../src/pendant-access.ts';
 import { setup } from './oidc-fixture.mjs';
 import { oidc } from '../src/oidc.ts';
 
-const session = { sub:'usr_01ARZ3NDEKTSV4RRFFQ69G5FAV', sid:'fixture-session', platform:'ios' };
+const session = { sub:'usr_01ARZ3NDEKTSV4RRFFQ69G5FAV', sid:'fixture-session', platform:'ios', client:'run-pendant-ios' };
 const decode = part => JSON.parse(Buffer.from(part, 'base64url').toString());
 
 for (const prefix of ['', 'staging.']) {
@@ -18,7 +18,7 @@ for (const prefix of ['', 'staging.']) {
     const key = await crypto.subtle.importKey('jwk',jwk,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
     const seen = new Set();
     for (const platform of ['ios','android','ios']) {
-      const input = {...session,platform,client_id:'untrusted',aud:'untrusted',name:'unused',email:'unused'};
+      const input = {...session,platform,client:'run-pendant-'+platform,client_id:'untrusted',aud:'untrusted',name:'unused',email:'unused'};
       const token = await signAccessToken(f.env,input,f.now);
       const parts = token.split('.');
       assert.equal(parts.length,3);
@@ -45,7 +45,7 @@ test('access signing refuses unknown issuers, malformed session fields and inval
   t.after(f.close);
   await assert.rejects(signAccessToken(f.env,session,f.now));
   f.env.ACCOUNT_ORIGIN = 'https://accounts.synthetos.com';
-  for (const patch of [{sub:'bad'},{sid:''},{platform:'web'}]) {
+  for (const patch of [{sub:'bad'},{sid:''},{platform:'web'},{client:'run-pendant-android'},{client:'third'},{client:undefined}]) {
     await assert.rejects(signAccessToken(f.env,{...session,...patch},f.now));
   }
   for (const now of [1.5,-1,Number.MAX_SAFE_INTEGER]) await assert.rejects(signAccessToken(f.env,session,now));

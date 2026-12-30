@@ -57,10 +57,15 @@ test('restored migration ledger makes the real Wrangler migration command a no-o
     const dump = await dumpDatabase(source);
     assert.equal(dump.counts.d1_migrations, names.length);
     const sql = join(root, 'restore.sql'); writeFileSync(sql, dump.sql);
+    const schema = "SELECT type,name,sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' ORDER BY type,name";
+    const expected = (await source.prepare(schema).all()).results;
+    const ledger = (await source.prepare('SELECT id,name,applied_at FROM d1_migrations ORDER BY id').all()).results;
     cli(['execute', '--file', sql]);
+    assert.ok(expected.some(row=>row.type==='trigger' && row.name==='retire_phone_hash'));
+    assert.deepEqual(JSON.parse(cli(['execute','--command',schema,'--json']))[0].results,expected);
     const ledgerQuery = ['execute', '--command', 'SELECT id,name,applied_at FROM d1_migrations ORDER BY id', '--json'];
     const before = JSON.parse(cli(ledgerQuery))[0].results;
-    assert.deepEqual(before, (await source.prepare('SELECT id,name,applied_at FROM d1_migrations ORDER BY id').all()).results);
+    assert.deepEqual(before,ledger);
     assert.match(cli(['migrations', 'apply']), /No migrations to apply/i);
     assert.deepEqual(JSON.parse(cli(ledgerQuery))[0].results, before);
   } finally { await mf.dispose(); rmSync(root, { recursive: true, force: true }); }

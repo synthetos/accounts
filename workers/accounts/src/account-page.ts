@@ -48,8 +48,18 @@ function labelTime(seconds: number): string {
   return new Date(seconds * 1000).toISOString().replace('T', ' ').replace('.000Z', ' UTC');
 }
 
+function appLabel(client:string) {
+  switch (client) {
+    case 'run': return 'Run';
+    case 'accounts': return 'Accounts';
+    case 'run-pendant-android': return 'Run pendant (Android)';
+    case 'run-pendant-ios': return 'Run pendant (iPhone)';
+    default: return client;
+  }
+}
+
 async function sessionRow(entry: Dashboard['sessions'][number], sessionId: string, form: Form) {
-  const app = entry.client === 'run' ? 'Run' : entry.client === 'accounts' ? 'Accounts' : entry.client;
+  const app = appLabel(entry.client);
   const current = entry.id === sessionId;
   const device = entry.device || 'Unknown device';
   const action = current ? 'Sign out of this session' : `Sign out of ${app} on ${device}. Last used ${labelTime(entry.seen)}`;

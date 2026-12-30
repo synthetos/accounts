@@ -12,7 +12,7 @@ async function rotation(t) {
   const read = async () => (await (await oidc(new Request(origin+'/jwks'),f.env,f.now,{})).json()).keys;
   const pair = await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
   const next = await crypto.subtle.exportKey('jwk',pair.publicKey);
-  const sign = () => signAccessToken(f.env,{platform:'android',sub:'usr_01ARZ3NDEKTSV4RRFFQ69G5FAV',sid:'test'},f.now);
+  const sign = () => signAccessToken(f.env,{platform:'android',client:'run-pendant-android',sub:'usr_01ARZ3NDEKTSV4RRFFQ69G5FAV',sid:'test'},f.now);
   return {f,next,read,sign};
 }
 
@@ -34,6 +34,22 @@ test('JWKS and the Run binding publish the same public keys and only current sig
     assert.equal(await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,
       Buffer.from(signature,'base64url'),Buffer.from(header+'.'+payload)),jwk === keys[0]);
   }
+});
+
+test('an empty NEXT setting leaves signing and key publication unchanged',async t=>{
+  const {f,read,sign} = await rotation(t);
+  const expected = await read();
+  f.env.ID_TOKEN_NEXT_JWKS = '';
+  assert.deepEqual(await read(),expected);
+  assert.deepEqual(await f.rpc().signingKeys(),expected);
+  assert.equal(JSON.parse(Buffer.from((await sign()).split('.')[0],'base64url')).kid,expected[0].kid);
+});
+
+test('the Run binding cannot read signing keys when accounts is disabled',async t=>{
+  const {f,read} = await rotation(t);
+  f.env.AUTH_ENABLED = 'false';
+  await assert.rejects(f.rpc().signingKeys(),/service_unavailable/);
+  await assert.rejects(read,/service_unavailable/);
 });
 
 test('NEXT refuses private fields, ambiguous keys, invalid ids and malformed lists',async t=>{

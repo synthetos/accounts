@@ -18,7 +18,10 @@ export class AccountStore {
     const row = await this.q(`SELECT s.id,u.display_name AS name,s.step_up_at,
       (SELECT json_group_array(json_object('id',id,'provider',provider,'subject',provider_subject,'login',login)) FROM identities WHERE user_id=u.id) identities,
       (SELECT json_group_array(json_object('id',id,'client',client,'created',created_at,'seen',last_seen_at,'device',ua_summary,'country',country))
-        FROM (SELECT * FROM sessions WHERE user_id=u.id AND revoked_at IS NULL AND idle_expires_at>? AND abs_expires_at>? ORDER BY (token_hash=?) DESC,last_seen_at DESC,id LIMIT 100)) sessions
+        FROM (SELECT * FROM sessions WHERE user_id=u.id AND (
+          (revoked_at IS NULL AND idle_expires_at>? AND abs_expires_at>?) OR
+          ((revoked_at IS NULL OR revoke_reason='evicted') AND client IN (SELECT client FROM public_clients)))
+          ORDER BY (token_hash=?) DESC,last_seen_at DESC,id LIMIT 100)) sessions
       FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND ${ACTIVE}`, now, now, hash, hash, now, now)
       .first<{ id: string; name: string; step_up_at: number | null; identities: string; sessions: string }>();
     check(row !== null, 401, 'invalid_session');
@@ -34,9 +37,10 @@ export class AccountStore {
     const results = await this.db.batch([
       this.q(`INSERT INTO security_audit(id,user_id,at,session_id,client,event,detail_json)
         SELECT ?,s.user_id,?,s.id,'accounts',?,json_object('target_session',?) FROM sessions s JOIN users u ON u.id=s.user_id
-        WHERE s.token_hash=? AND ${ACTIVE} AND (? IS NULL OR EXISTS(SELECT 1 FROM sessions t WHERE t.id=? AND t.user_id=s.user_id AND t.revoked_at IS NULL))`,
+        WHERE s.token_hash=? AND ${ACTIVE} AND (? IS NULL OR EXISTS(SELECT 1 FROM sessions t WHERE t.id=? AND t.user_id=s.user_id
+          AND (t.revoked_at IS NULL OR t.revoke_reason='evicted')))`,
       audit, now, target === null ? 'sessions.revoked_all' : 'session.revoked', target, hash, now, now, target, target),
-      this.q(`UPDATE sessions SET revoked_at=?,revoke_reason='user_revoked' WHERE revoked_at IS NULL
+      this.q(`UPDATE sessions SET revoked_at=?,revoke_reason='user_revoked' WHERE (revoked_at IS NULL OR revoke_reason='evicted')
         AND user_id=(SELECT user_id FROM security_audit WHERE id=?) AND (? IS NULL OR id=?)`, now, audit, target, target),
     ]);
     check(results[0]?.meta.changes === 1, 403, 'action_refused');
@@ -106,7 +110,7 @@ export class AccountStore {
         WHERE s.token_hash=? AND ${ACTIVE} AND ${FRESH} AND (SELECT COUNT(*) FROM identities WHERE user_id=s.user_id)>1
           AND EXISTS(SELECT 1 FROM identities WHERE id=? AND user_id=s.user_id)`, audit, now, identity, hash, now, now, now - 600, now, identity),
       // Legacy sessions have unknown sign-in identity; revoke them conservatively, across products.
-      this.q(`UPDATE sessions SET revoked_at=?,revoke_reason='identity_unlinked',step_up_at=NULL WHERE revoked_at IS NULL
+      this.q(`UPDATE sessions SET revoked_at=?,revoke_reason='identity_unlinked',step_up_at=NULL WHERE (revoked_at IS NULL OR revoke_reason='evicted')
         AND user_id=(SELECT user_id FROM security_audit WHERE id=?) AND (sign_in_identity_id=? OR sign_in_identity_id IS NULL)`, now, audit, identity),
       this.q(`DELETE FROM identities WHERE id=? AND user_id=(SELECT user_id FROM security_audit WHERE id=?)`, identity, audit),
     ]);

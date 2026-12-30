@@ -15,6 +15,11 @@ export function rateLimits(request: Request, db: IdentityDatabase, { store, rate
   const bucket = async (value: string) => keyedHash(value, await key(rateKey, 'HMAC'));
   return {
     login: async () => store.rateLimit(await bucket(ip()), now),
+    phone: async () => {
+      const address = await bucket('token:' + ip());
+      await store.checkPhoneLimit(address,now);
+      return {address,charge:() => store.chargePhoneFailure(address,now)};
+    },
     authorize: async () => new Store(db).rateLimit(await bucket('authorize:' + ip()), now),
     management: async (id: string) => new Store(db).rateLimit(await bucket('management:' + id), now),
     people: (id: string) => new Store(db).rateLimit('people:' + id, now),

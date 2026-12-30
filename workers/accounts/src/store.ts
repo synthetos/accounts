@@ -24,6 +24,22 @@ export interface AccountSession {
 export const ACCOUNT_IDLE = 14 * 86400;
 export const ACCOUNT_ABSOLUTE = 30 * 86400;
 
+// A revoke batch inserts its audit row only on success. Check that row in
+// the same transaction so neither result needs a second database round trip.
+export function phoneFailure(db:DatabaseSession, bucket:string, now:number, audit:string|null) {
+  return [
+    db.prepare(`DELETE FROM login_rate_limits WHERE bucket_hash IN (
+      SELECT bucket_hash FROM login_rate_limits WHERE window_start<=? ORDER BY window_start LIMIT 100)
+      AND NOT EXISTS(SELECT 1 FROM security_audit WHERE id=?)`).bind(now-600,audit),
+    db.prepare(`INSERT INTO login_rate_limits(bucket_hash,window_start,attempts)
+      SELECT ?,?,1 WHERE NOT EXISTS(SELECT 1 FROM security_audit WHERE id=?)
+      ON CONFLICT(bucket_hash) DO UPDATE SET
+        attempts=CASE WHEN window_start<=? THEN 1 ELSE MIN(120,attempts+1) END,
+        window_start=CASE WHEN window_start<=? THEN excluded.window_start ELSE window_start END`)
+      .bind(bucket,now,audit,now-600,now-600),
+  ];
+}
+
 export class Store {
   private readonly db: DatabaseSession;
   private readonly allowedIds: string | undefined;
@@ -32,6 +48,14 @@ export class Store {
     this.db = database.withSession('first-primary'); this.allowedIds = allowedIds; this.openSignup = openSignup;
   }
   private statement(sql: string, ...values: Binding[]): Statement { return this.db.prepare(sql).bind(...values); }
+  async checkPhoneLimit(bucket:string, now:number) {
+    const spent = await this.statement(`SELECT 1 FROM login_rate_limits
+      WHERE bucket_hash=? AND window_start>? AND attempts>=120`,bucket,now-600).first();
+    check(!spent,429,'rate_limited');
+  }
+  async chargePhoneFailure(bucket:string, now:number) {
+    await this.db.batch(phoneFailure(this.db,bucket,now,null));
+  }
   async rateLimit(bucket: string, now: number): Promise<void> {
     // Bound maintenance work per attempt; the time index makes this independent of active rows.
     await this.statement(`DELETE FROM login_rate_limits WHERE bucket_hash IN (
@@ -125,7 +149,7 @@ export class Store {
       this.statement(`INSERT INTO provider_revocations(provider,provider_subject,revoked_at) VALUES ('github',?,?)
         ON CONFLICT(provider,provider_subject) DO UPDATE SET revoked_at=MAX(revoked_at,excluded.revoked_at)`, subject, now),
       this.statement(`UPDATE sessions SET revoked_at=?,revoke_reason='provider_revoked'
-        WHERE revoked_at IS NULL AND user_id IN (SELECT user_id FROM identities WHERE provider='github' AND provider_subject=?)`, now, subject),
+        WHERE (revoked_at IS NULL OR revoke_reason='evicted') AND user_id IN (SELECT user_id FROM identities WHERE provider='github' AND provider_subject=?)`, now, subject),
       this.statement(`INSERT INTO security_audit(id,user_id,at,client,event)
         SELECT ?,user_id,?,'accounts','provider.revoked' FROM identities WHERE provider='github' AND provider_subject=?`,
       `aud_${randomToken()}`, now, subject),

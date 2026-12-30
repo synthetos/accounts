@@ -7,3 +7,7 @@ const CAPABILITIES: Record<Role, readonly Capability[]> = {
 };
 export function isRole(value: string): value is Role { return ROLES.some(role => role === value); }
 export function capabilities(role: Role): Capability[] { return [...CAPABILITIES[role]]; }
+
+// Only the fixed role vocabulary contributes to this SQL list.
+export const CONNECT_ROLES = ROLES.filter(role => CAPABILITIES[role].includes('run.connect'))
+  .map(role => `'${role}'`).join(',');

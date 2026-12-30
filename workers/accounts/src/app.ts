@@ -145,7 +145,7 @@ export function createApp(deps: Dependencies = {}) {
     return render(c.req.raw, await people(c.req.raw, c.env, { now, formKey, guards }, deps.lookupPerson));
   });
   app.on('GET', ['/.well-known/openid-configuration', '/jwks', '/authorize', '/authorize/resume/*'], protocol);
-  app.on('POST', ['/introspect', '/token'], protocol);
+  app.on('POST', ['/introspect', '/token', '/revoke'], protocol);
   app.all('/', management);
   app.all('/account/*', management);
   app.all('/auth/github/callback', management);
@@ -190,7 +190,7 @@ function requestFailure(request: Request, path: string, error: HttpError) {
 function failure(request: Request, error: unknown) {
   // Never log the request, URL, upstream error, token, code, state or cookie.
   const path = new URL(request.url).pathname;
-  if (path === '/token' || path === '/introspect') return protocolFailure(path, error);
+  if (path === '/token' || path === '/introspect' || path === '/revoke') return protocolFailure(path, error);
   if (error instanceof HttpError) return requestFailure(request, path, error);
   if (error instanceof AuthError) return formProblem(request, path, 403, error.code) ??
     browserFallback(request, 403, 'request_refused') ?? response('request_refused', 403);
