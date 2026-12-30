@@ -25,4 +25,12 @@ CI generates missing Accounts keys `OAUTH_STATE_KEY`, `FORM_KEY`, `RATE_KEY` and
 uses `CLOUDFLARE_D1_API_TOKEN`. Both read `CLOUDFLARE_ACCOUNT_ID` from
 environment variables.
 
+The signing Worker reads the private signing key from `ID_TOKEN_PRIVATE_JWK`.
+`ID_TOKEN_NEXT_JWKS` and `ID_TOKEN_PREVIOUS_JWKS` are optional sets of public
+verification keys published through `/jwks`. Leave them unset at initial
+provisioning. The secrets plan generates neither set. Follow the
+[rotation procedure](ops/id-token-rotation.md) when changing the signer.
+Phone grants use the existing `ACCOUNT_ORIGIN` configuration and `IDENTITY`
+database binding. Neither contains a phone client secret.
+
 Production uses the existing Synthetos GitHub App 5562809 with callback https://accounts.synthetos.com/auth/github/callback. No new app is created. See run's docs/ops/go-live-staging.md §7 for the ordered checklist and unchanged prerequisites and acceptance checks.
