@@ -4,9 +4,9 @@ import { createRequire } from 'node:module';
 import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 
 // Local D1 only, split by Wrangler's own splitter and sent one statement per call, as `d1 execute --file` may.
-const require = createRequire(realpathSync('ci/deploy-toolchain/node_modules/wrangler/package.json'));
-const { Miniflare, convertV4MiniflareOptions } = require('miniflare');
-const { unstable_splitSqlQuery: split } = require('wrangler');
+const loadPinnedWranglerDependency = createRequire(realpathSync('ci/deploy-toolchain/node_modules/wrangler/package.json'));
+const { Miniflare, convertV4MiniflareOptions } = loadPinnedWranglerDependency('miniflare');
+const { unstable_splitSqlQuery: split } = loadPinnedWranglerDependency('wrangler');
 
 const REGISTER = 'clients/staging.sql';
 const ROLLBACK = 'docs/ops/pendant-rollback.sql';
