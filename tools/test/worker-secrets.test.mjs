@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { PLANS, randomKey, setMissingSecrets, signingJwk } from '../worker-secrets.mjs';
 
@@ -81,7 +81,10 @@ test('run-staging gets only its two generated sign-in keys', async () => {
 });
 
 test('the plan covers every secret the accounts Worker requires', () => {
-  const app = ['app.ts', 'oidc.ts'].map((f) => readFileSync(`workers/accounts/src/${f}`, 'utf8')).join('\n');
+  const root = 'workers/accounts/src';
+  const app = readdirSync(root, { recursive: true })
+    .filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts'))
+    .map(file => readFileSync(`${root}/${file}`, 'utf8')).join('\n');
   for (const name of Object.keys(PLANS['accounts-staging'])) assert.match(app, new RegExp(`env\\.${name}\\b`));
 });
 
