@@ -35,22 +35,39 @@ for (const reason of ['user_revoked','provider_revoked','identity_unlinked']) {
   });
 }
 
-test('expired and replaced phones have distinct labels until absolute expiry',async t=>{
-  const {f,row}=await evicted(t);
+test('expired and replaced phones remain individually manageable for the last possible relay lifetime',async t=>{
+  const {f,row,account,hash}=await evicted(t);
   const page=async()=> (await f.call('/',{headers:{Cookie:f.accountCookie}})).text();
   const phones=f.db.prepare("SELECT id FROM sessions WHERE client='run-pendant-android' AND revoked_at IS NULL").all();
   const expired=phones[0].id;
   const update=f.db.prepare('UPDATE sessions SET idle_expires_at=?,abs_expires_at=? WHERE id=?');
-  for(const id of [expired,row.id]) update.run(f.now,f.now+1,id);
+  const end=f.now+1;
+  const target=phones[2].id;
+  for(const id of [expired,row.id,target]) update.run(end,end,id);
+  // Keep the browser fixture signed in across the phone deadline.
+  f.db.prepare("UPDATE sessions SET idle_expires_at=?,abs_expires_at=? WHERE client='accounts'").run(end+86400,end+86400);
+  f.now=end+1;
   const rows=(await page()).split('</tr>');
   const session=id=>rows.find(section=>section.includes(id));
   assert.match(session(expired),/>Expired</);
   assert.match(session(row.id),/>Replaced</);
+  assert.match(session(expired),/aria-label="Sign out of [^"]*Expired/);
+  assert.match(session(row.id),/aria-label="Sign out of [^"]*Replaced/);
   assert.doesNotMatch(session(phones[1].id),/>(Expired|Replaced)</);
-  f.now++;
-  const html=await page();
-  assert.ok(html.includes(phones[1].id));
-  for(const id of [expired,row.id]) assert.ok(!html.includes(id));
+  assert.ok(session(target));
+  assert.equal(await f.rpc().pendantSessionActive(target),'active');
+  await account.revoke(hash,target,f.now);
+  assert.equal(await f.rpc().pendantSessionActive(target),'revoked');
+  for (const offset of [1,43199,43200,43201]) {
+    f.now=end+offset;
+    const html=await page();
+    assert.ok(html.includes(phones[1].id));
+    assert.ok(!html.includes(target));
+    for(const id of [expired,row.id]) {
+      assert.equal(html.includes(id),offset<43200);
+      assert.equal(await f.rpc().pendantSessionActive(id),offset<43200?'active':'revoked');
+    }
+  }
 });
 
 test('an expired phone can still be signed out while its link is eligible',async t=>{

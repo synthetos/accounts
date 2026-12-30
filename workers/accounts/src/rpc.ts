@@ -24,7 +24,7 @@ async function guarded<T>(operation: () => Promise<T>): Promise<T> {
 /** No caller-selectable client or user id. Unit tests inject time; the exported entrypoint never does. */
 export function runRpc(env: Env, now = Math.floor(Date.now() / 1000)): RunRpc {
   return {
-    pendantSessionActive(sid) { return guarded(() => enabledStore(env).pendantSessionActive(sid)); },
+    pendantSessionActive(sid) { return guarded(() => enabledStore(env).pendantSessionActive(sid,now)); },
     signingKeys() {
       return guarded(async () => {
         enabledStore(env);
