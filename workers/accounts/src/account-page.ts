@@ -64,12 +64,14 @@ async function sessionRow(entry: Dashboard['sessions'][number], sessionId: strin
   const device = entry.device || 'Unknown device';
   const action = current ? 'Sign out of this session' : `Sign out of ${app} on ${device}. Last used ${labelTime(entry.seen)}`;
   const country = entry.country ?? 'Not recorded';
-  const label = `${action}. Country: ${country}. Signed in ${labelTime(entry.created)}`;
+  const state = entry.state ? ` ${entry.state}.` : '';
+  const label = `${action}.${state} Country: ${country}. Signed in ${labelTime(entry.created)}`;
   const revoke = await form('/account/sessions/revoke', `revoke:${entry.id}`, 'Sign out', {
     field: { name: 'session', value: entry.id }, label,
   });
   return jsx('tr', null,
-    jsx('th', { scope: 'row' }, app, current && [' ', jsx('span', { class: 'current' }, 'This session')]),
+    jsx('th', { scope: 'row' }, app, current && [' ', jsx('span', { class: 'current' }, 'This session')],
+      entry.state && [' ', jsx('span', null, entry.state)]),
     jsx('td', { 'data-label': 'Device' }, device),
     jsx('td', { 'data-label': 'Last used' }, labelTime(entry.seen)), '\n      ',
     jsx('td', { 'data-label': 'Signed in' }, labelTime(entry.created)),

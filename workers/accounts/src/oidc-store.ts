@@ -2,6 +2,7 @@ import { CONNECT_ROLES, type Role } from './roles.ts';
 import { randomToken } from '../../../packages/auth-core/src/index.ts';
 import { check } from './security.ts';
 import { PrimaryStore } from './primary-store.ts';
+import { ACCESS_SECONDS } from './pendant-access.ts';
 
 export interface Client { id: string; kind: 'binding' | 'confidential'; redirect_uris_json: string; secret_hash: string | null }
 export interface Authorization { client: string; redirectUri: string; challenge: string; state: string; nonce: string | null; prompt: 'none' | null }
@@ -19,6 +20,9 @@ const RP_IDLE = 12 * 3600;
 const RP_ABSOLUTE = 7 * 86400;
 export const PENDANT_IDLE = 30 * 86400;
 const PENDANT_ABSOLUTE = 90 * 86400;
+// Run's PAIRED_LIFETIME_MS starts at join, which can occur up to one access
+// token lifetime plus the verifier's 60 seconds of leeway after expiry.
+export const PENDANT_RELAY_SECONDS = 12 * 3600 + ACCESS_SECONDS + 60;
 const PHONE_GRANT = `AND length(auth_codes.nonce)>0 AND json_array_length(c.redirect_uris_json)=1
   AND c.kind='binding' AND c.secret_hash IS NULL
   AND EXISTS(SELECT 1 FROM public_clients p WHERE p.client=c.id AND p.platform=?)
@@ -29,14 +33,15 @@ const INTROSPECTION_WINDOW = 60;
 /** Each instance starts with a primary read; no identity or session cache survives requests. */
 export class OidcStore extends PrimaryStore {
   // Expiry and eviction prevent renewal but do not interrupt an existing link.
-  async pendantSessionActive(sid:string):Promise<'active'|'revoked'> {
+  async pendantSessionActive(sid:string,now:number):Promise<'active'|'revoked'> {
     if (typeof sid !== 'string' || !sid || sid.length > 128) return 'revoked';
     const row = await this.q(`SELECT s.id FROM sessions s
       JOIN public_clients p ON p.client=s.client
       JOIN oauth_clients c ON c.id=p.client AND c.kind='binding' AND c.secret_hash IS NULL
       JOIN users u ON u.id=s.user_id AND u.status='active'
       JOIN roles r ON r.user_id=u.id AND r.role IN (${CONNECT_ROLES})
-      WHERE s.id=? AND (s.revoked_at IS NULL OR s.revoke_reason='evicted')`,sid).first();
+      WHERE s.id=? AND s.abs_expires_at>? AND (s.revoked_at IS NULL OR s.revoke_reason='evicted')`,
+    sid,now-PENDANT_RELAY_SECONDS).first();
     return row ? 'active' : 'revoked';
   }
 

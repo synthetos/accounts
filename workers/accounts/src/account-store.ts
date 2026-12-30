@@ -1,13 +1,14 @@
 import { randomToken } from '../../../packages/auth-core/src/index.ts';
 import type { ProviderProfile } from '../../../packages/idp/src/index.ts';
 import { check } from './security.ts';
+import { PENDANT_RELAY_SECONDS } from './oidc-store.ts';
 import type { DatabaseSession, IdentityDatabase, Statement } from './store.ts';
 
 const ACTIVE = `s.client='accounts' AND s.revoked_at IS NULL AND s.idle_expires_at>? AND s.abs_expires_at>? AND u.status='active' AND EXISTS(SELECT 1 FROM roles WHERE user_id=u.id)`;
 const FRESH = 's.step_up_at>? AND s.step_up_at<=?';
 export interface ManagementFlow { state_hash: string; session_id: string; purpose: 'step_up' | 'link'; pkce_verifier_enc: string; created_at: number }
 interface LinkedIdentity { id: string; provider: string; subject: string; login: string }
-interface ListedSession { id: string; client: string; created: number; seen: number; device: string | null; country: string | null }
+interface ListedSession { id: string; client: string; created: number; seen: number; device: string | null; country: string | null; state: 'Expired' | 'Replaced' | null }
 export interface Dashboard { id: string; name: string; step_up_at: number | null; identities: LinkedIdentity[]; sessions: ListedSession[] }
 
 export class AccountStore {
@@ -17,12 +18,14 @@ export class AccountStore {
   async dashboard(hash: string, now: number): Promise<Dashboard> {
     const row = await this.q(`SELECT s.id,u.display_name AS name,s.step_up_at,
       (SELECT json_group_array(json_object('id',id,'provider',provider,'subject',provider_subject,'login',login)) FROM identities WHERE user_id=u.id) identities,
-      (SELECT json_group_array(json_object('id',id,'client',client,'created',created_at,'seen',last_seen_at,'device',ua_summary,'country',country))
+      (SELECT json_group_array(json_object('id',id,'client',client,'created',created_at,'seen',last_seen_at,'device',ua_summary,'country',country,
+          'state',CASE WHEN revoke_reason='evicted' THEN 'Replaced' WHEN idle_expires_at<=? THEN 'Expired' END))
         FROM (SELECT * FROM sessions WHERE user_id=u.id AND (
           (revoked_at IS NULL AND idle_expires_at>? AND abs_expires_at>?) OR
-          ((revoked_at IS NULL OR revoke_reason='evicted') AND client IN (SELECT client FROM public_clients)))
+          (abs_expires_at>? AND (revoked_at IS NULL OR revoke_reason='evicted') AND client IN (SELECT client FROM public_clients)))
           ORDER BY (token_hash=?) DESC,last_seen_at DESC,id LIMIT 100)) sessions
-      FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND ${ACTIVE}`, now, now, hash, hash, now, now)
+      FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND ${ACTIVE}`,
+    now, now, now, now-PENDANT_RELAY_SECONDS, hash, hash, now, now)
       .first<{ id: string; name: string; step_up_at: number | null; identities: string; sessions: string }>();
     check(row !== null, 401, 'invalid_session');
     return { ...row, identities: JSON.parse(row.identities) as LinkedIdentity[], sessions: JSON.parse(row.sessions) as ListedSession[] };
