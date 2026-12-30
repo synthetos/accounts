@@ -24,7 +24,7 @@ export async function signing(env: Env): Promise<{ privateKey: CryptoKey; kid: s
     await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privateKey, proof), proof), 503, 'service_unavailable');
   const keys = [current];
   if (env.ID_TOKEN_PREVIOUS_JWKS) await publish(keys,env.ID_TOKEN_PREVIOUS_JWKS,4);
-  if (env.ID_TOKEN_NEXT_JWKS !== undefined) await publish(keys,env.ID_TOKEN_NEXT_JWKS,1);
+  if (env.ID_TOKEN_NEXT_JWKS) await publish(keys,env.ID_TOKEN_NEXT_JWKS,1);
   return { privateKey, kid: current.kid, keys };
 }
 

@@ -233,8 +233,12 @@ automatically as the base64url SHA-256 [RFC 7638 thumbprint](https://datatracker
 of the required public members in canonical order (`crv`, `kty`, `x`, `y`).
 There is no separately configured ID_TOKEN_KID; changing public key material
 changes its identifier. Optional JWK metadata does not affect it.
-`ID_TOKEN_PREVIOUS_JWKS`, if set, is a JSON array of at most four public EC keys
-with distinct public-key thumbprints. An optional supplied `kid` must match the
+`ID_TOKEN_NEXT_JWKS` holds a JSON array of at most one upcoming public EC key.
+`ID_TOKEN_PREVIOUS_JWKS` holds up to four retired public EC keys in a JSON array.
+An empty string or an unset variable means no keys in that slot. Publish NEXT
+at least 30 minutes before switching. Only the current private key signs.
+Every published key must have a distinct thumbprint across all three slots.
+An optional supplied `kid` must match the
 derived thumbprint; private keys and duplicate thumbprints are refused. `/jwks` publishes only public allowlisted coordinates and
 metadata, never `d` or caller-supplied key URLs. Signing configuration is checked
 before consuming a code. Rotate by publishing the new public key ahead of issuer

@@ -36,6 +36,22 @@ test('JWKS and the Run binding publish the same public keys and only current sig
   }
 });
 
+test('an empty NEXT setting leaves signing and key publication unchanged',async t=>{
+  const {f,read,sign} = await rotation(t);
+  const expected = await read();
+  f.env.ID_TOKEN_NEXT_JWKS = '';
+  assert.deepEqual(await read(),expected);
+  assert.deepEqual(await f.rpc().signingKeys(),expected);
+  assert.equal(JSON.parse(Buffer.from((await sign()).split('.')[0],'base64url')).kid,expected[0].kid);
+});
+
+test('the Run binding cannot read signing keys when accounts is disabled',async t=>{
+  const {f,read} = await rotation(t);
+  f.env.AUTH_ENABLED = 'false';
+  await assert.rejects(f.rpc().signingKeys(),/service_unavailable/);
+  await assert.rejects(read,/service_unavailable/);
+});
+
 test('NEXT refuses private fields, ambiguous keys, invalid ids and malformed lists',async t=>{
   const {f,next,read,sign} = await rotation(t);
   const [current] = await read();
