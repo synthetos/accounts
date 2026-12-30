@@ -175,6 +175,12 @@ cache and write-path integration tests belong to that RP and remain outstanding.
 
 `run-pendant-android` and `run-pendant-ios` each require a `binding` row in
 `oauth_clients`, a `public_clients` row and one exact HTTPS callback per environment.
+`clients/staging.sql` registers them for staging; `clients/production.sql` registers
+none yet. The file is safe statement by statement: both parents are inserted together
+without a callback, or not at all if either id is already another kind of client; then
+both `public_clients` rows; then the callbacks. Before rolling the Worker back to a
+version without public clients, run `docs/ops/pendant-rollback.sql` on that database
+first (see `migrations/README.md`).
 They have no secret or RPC access. They open the system browser for `/authorize`
 with `scope=openid run.pendant`, a required nonce and S256. Other clients keep
 `scope=openid` and cannot request `run.pendant`. The discovery document remains

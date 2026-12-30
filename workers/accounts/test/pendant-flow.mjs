@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setup } from './oidc-fixture.mjs';
 
-export async function phoneFixture(t) {
+// registration: the SQL file to apply whole, or null to register nothing.
+export async function phoneFixture(t,registration='test/fixtures/pendant/staging.sql') {
   const f = await setup();
   t.after(f.close);
   const origin = 'https://staging.accounts.synthetos.com';
   f.env.ACCOUNT_ORIGIN = origin;
   f.call = (path,init={}) => f.app.fetch(new Request(origin+path,init),f.env);
-  f.db.exec(readFileSync('test/fixtures/pendant/staging.sql','utf8'));
+  if (registration) f.db.exec(readFileSync(registration,'utf8'));
   f.db.exec("UPDATE roles SET role='tester'");
   f.phone = async (platform='android') => {
     const id = 'run-pendant-'+platform;

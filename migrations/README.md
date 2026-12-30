@@ -5,6 +5,23 @@ no clients. To retire this feature, first revoke public sessions in a forward
 migration, then delete those sessions and registrations. Leave existing clients,
 session columns and counters intact.
 
+The phone clients are registered by `clients/staging.sql` (staging only for now).
+**Worker rollback order.** A Worker older than AC2 would treat a phone client as an
+ordinary binding client. Before rolling the Worker back to such a version:
+
+1. Run `docs/ops/pendant-rollback.sql` on that environment's database with
+   `wrangler d1 execute --file`. It removes the callbacks, revokes and records the phone
+   sessions, deletes their sessions, codes and any deletion job, then deletes both
+   phone clients, whose `public_clients` rows go with them. Run it again if its last
+   statement fails because a phone signed in meanwhile.
+2. Check that `SELECT count(*) FROM oauth_clients WHERE id LIKE 'run-pendant-%'` is 0.
+3. Remove the phone statements from `clients/<environment>.sql` in the same change,
+   or the next deploy registers them again.
+4. Only then roll the Worker back.
+
+The deploy job's automatic rollback after a failed public check goes back one
+version only. It needs no cleanup while that version already includes AC2.
+
 Apply the numbered SQL files through Wrangler's migration ledger, in order.
 `0001` creates the eight RUN_PLAN §4.1 tables; `0002` adds indexes without
 changing existing data or application queries. `0003` replaces only the audit
