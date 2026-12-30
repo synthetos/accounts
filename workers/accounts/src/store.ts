@@ -149,7 +149,7 @@ export class Store {
       this.statement(`INSERT INTO provider_revocations(provider,provider_subject,revoked_at) VALUES ('github',?,?)
         ON CONFLICT(provider,provider_subject) DO UPDATE SET revoked_at=MAX(revoked_at,excluded.revoked_at)`, subject, now),
       this.statement(`UPDATE sessions SET revoked_at=?,revoke_reason='provider_revoked'
-        WHERE revoked_at IS NULL AND user_id IN (SELECT user_id FROM identities WHERE provider='github' AND provider_subject=?)`, now, subject),
+        WHERE (revoked_at IS NULL OR revoke_reason='evicted') AND user_id IN (SELECT user_id FROM identities WHERE provider='github' AND provider_subject=?)`, now, subject),
       this.statement(`INSERT INTO security_audit(id,user_id,at,client,event)
         SELECT ?,user_id,?,'accounts','provider.revoked' FROM identities WHERE provider='github' AND provider_subject=?`,
       `aud_${randomToken()}`, now, subject),

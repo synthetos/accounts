@@ -219,7 +219,11 @@ revokes a matching session for that client and answers 200 whether or not it mat
 
 `RunEntrypoint.signingKeys()` returns the published public keys.
 `pendantSessionActive(sid)` returns `active` for a live, expired or evicted public
-session whose user is active and holds `run.connect`. It returns `revoked` in
+session whose user is active and holds `run.connect` until a later revocation.
+The account page includes expired and evicted phone sessions in its list of
+the 100 most recent sessions because a live link can still use them.
+Signing out everywhere covers all sessions, including those outside the list.
+The check returns `revoked` in
 all other cases, including an unknown session ID. It never writes.
 
 ## Identity and signing
