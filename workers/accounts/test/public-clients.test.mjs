@@ -83,8 +83,9 @@ test('only a registered public binding is returned by the primary lookup', async
   const store = new OidcStore({withSession:()=>({
     prepare:sql=>({bind:id=>({first:async()=>db.prepare(sql).get(id) ?? null})}),
   })});
-  assert.equal((await store.publicClient('phone')).platform,'ios');
-  for (const id of ['other','web','run','accounts','missing']) assert.equal(await store.publicClient(id),null);
+  const callback = 'https://run.example.test/ios';
+  assert.equal((await store.publicClient('phone',callback)).platform,'ios');
+  for (const id of ['other','web','run','accounts','missing']) assert.equal(await store.publicClient(id,callback),null);
 });
 
 test('the worker independently checks the binding even if storage returns an inconsistent row', async () => {
@@ -92,8 +93,8 @@ test('the worker independently checks the binding even if storage returns an inc
   for (const patch of [{kind:'confidential'},{secret_hash:'invalid'},{id:'run'},{id:'accounts'}]) {
     const row = {...base,...patch};
     const store = new OidcStore({withSession:()=>({prepare:()=>({bind:()=>({first:async()=>row})})})});
-    assert.equal(await store.publicClient(row.id),null);
+    assert.equal(await store.publicClient(row.id,'https://run.example.test/android'),null);
   }
   const mismatch = new OidcStore({withSession:()=>({prepare:()=>({bind:()=>({first:async()=>base})})})});
-  assert.equal(await mismatch.publicClient('other'),null);
+  assert.equal(await mismatch.publicClient('other','https://run.example.test/android'),null);
 });
