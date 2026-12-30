@@ -40,9 +40,9 @@ export class PhoneRenewals extends PrimaryStore {
     return this.q(`UPDATE sessions SET token_hash=?, last_seen_at=?, idle_expires_at=MIN(abs_expires_at,?),
       prev_token_hash=CASE WHEN token_hash=? THEN token_hash ELSE prev_token_hash END,
       rotated_at=CASE WHEN token_hash=? THEN ? ELSE rotated_at END, successor_used=0
-      WHERE ((token_hash=? AND ${COUNT}<?) OR (prev_token_hash=? AND successor_used=0 AND rotated_at>?))
-        AND ${ACTIVE}`,
-    next,now,now+PENDANT_IDLE,hash,hash,now,hash,now-WINDOW,LIMIT,hash,now-GRACE,client,now,now,now);
+      WHERE (token_hash=? OR prev_token_hash=?) AND ${ACTIVE}
+        AND CASE WHEN token_hash=? THEN ${COUNT}<? ELSE successor_used=0 AND rotated_at>? END`,
+    next,now,now+PENDANT_IDLE,hash,hash,now,hash,hash,client,now,now,now,hash,now-WINDOW,LIMIT,now-GRACE);
   }
 
   private reuse({hash,next,client,now}:Rotation, audit:string) {
@@ -61,7 +61,7 @@ export class PhoneRenewals extends PrimaryStore {
     const audit = 'aud_'+randomToken();
     // Only a current hash is budgeted. A successful grace rotation writes
     // next, excluding it from reuse. Every other retired hash revokes before 429.
-    const [changed] = await this.db.batch([
+    const [changed,reused] = await this.db.batch([
       this.rotate(input),
       this.reuse(input,audit),
       this.q(`UPDATE sessions SET revoked_at=?,revoke_reason='refresh_reuse'
@@ -70,6 +70,7 @@ export class PhoneRenewals extends PrimaryStore {
         (SELECT token_hash FROM refresh_retired WHERE retired_at<=? ORDER BY retired_at LIMIT 100)
         AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=?)`,now-WEEK,next),
     ]);
+    check(!reused?.meta.changes,400,'invalid_grant');
     if (!changed?.meta.changes) {
       const spent = await this.q(`SELECT 1 FROM sessions WHERE token_hash=? AND ${ACTIVE} AND ${COUNT}>=?`,
         hash,client,now,now,now,now-WINDOW,LIMIT).first();

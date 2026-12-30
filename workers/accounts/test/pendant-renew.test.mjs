@@ -63,6 +63,33 @@ test('simultaneous requests rotate once and issue one grace replacement',async t
   assert.equal(f.db.prepare('SELECT count(*) n FROM refresh_retired').get().n,2);
 });
 
+test('nine simultaneous answers leave only the newest usable and every other answer triggers reuse',async t=>{
+  for (let victim=0;victim<8;victim++) {
+    const {f,read,rotate,renew,first} = await start(t);
+    const answers = await Promise.all(Array.from({length:9},()=>rotate()));
+    const row = read();
+    assert.equal(row.prev_token_hash,sha(first));
+    assert.equal(new Set(answers).size,9);
+    const older = answers.filter(answer=>sha(answer)!==row.token_hash);
+    assert.equal(older.length,8);
+    const history = f.db.prepare('SELECT token_hash FROM refresh_retired').all();
+    assert.deepEqual(history.map(r=>r.token_hash).sort(),[first,...older].map(sha).sort());
+    assert.deepEqual(await (await renew(older[victim])).json(),{error:'invalid_grant'});
+    assert.equal(read().revoke_reason,'refresh_reuse');
+  }
+});
+
+test('confirmed reuse does not even request the over-budget answer',async t=>{
+  const {f,rotate,renew} = await start(t);
+  const current = await rotate();
+  await rotate(current);
+  const prepared = t.mock.method(f.env.IDENTITY.withSession('first-primary'),'prepare');
+  assert.deepEqual(await (await renew()).json(),{error:'invalid_grant'});
+  const probes = prepared.mock.calls.filter(({arguments:[sql]})=>
+    sql.startsWith('SELECT 1 FROM sessions') && sql.includes('refresh_retired'));
+  assert.equal(probes.length,0);
+});
+
 test('use after the successor has been used revokes even inside grace',async t=>{
   const {read,renew,rotate} = await start(t);
   const b = await rotate();
