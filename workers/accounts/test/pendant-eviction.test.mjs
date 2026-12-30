@@ -58,14 +58,16 @@ test('expired and replaced phones remain individually manageable for the last po
   assert.equal(await f.rpc().pendantSessionActive(target),'active');
   await account.revoke(hash,target,f.now);
   assert.equal(await f.rpc().pendantSessionActive(target),'revoked');
-  for (const offset of [1,43199,43200,43201]) {
+  // A last-minute token allows a join for five minutes plus one minute of leeway.
+  const lastLinkEnd = 12 * 3600 + 300 + 60;
+  for (const offset of [1,43200,43201,lastLinkEnd-1,lastLinkEnd,lastLinkEnd+1]) {
     f.now=end+offset;
     const html=await page();
     assert.ok(html.includes(phones[1].id));
     assert.ok(!html.includes(target));
     for(const id of [expired,row.id]) {
-      assert.equal(html.includes(id),offset<43200);
-      assert.equal(await f.rpc().pendantSessionActive(id),offset<43200?'active':'revoked');
+      assert.equal(html.includes(id),offset<lastLinkEnd);
+      assert.equal(await f.rpc().pendantSessionActive(id),offset<lastLinkEnd?'active':'revoked');
     }
   }
 });
