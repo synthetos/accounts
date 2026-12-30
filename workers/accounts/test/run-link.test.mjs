@@ -55,9 +55,12 @@ for (const [accounts, run] of ENVIRONMENTS) {
         return f.call('/account/sessions/revoke-all', { method: 'POST', headers: { ...html, Cookie: f.sid, Origin: accounts,
           'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf }) });
       })(),
-      'sign-in did not start': f.call('/login', { method: 'POST', headers: { ...html, Origin: accounts, 'Sec-Fetch-Site': 'same-origin',
-        Cookie: f.sid }, body: new URLSearchParams({ csrf: 'x' }) }),
     };
+    // A refused login form offers Start again at Run from the stored Run client instead (login-resubmit.test.mjs).
+    const refused = await (await f.call('/login', { method: 'POST', headers: { ...html, Origin: accounts, 'Sec-Fetch-Site': 'same-origin',
+      Cookie: f.sid }, body: new URLSearchParams({ csrf: 'x' }) })).text();
+    assert.match(refused, /Sign-in did not start/);
+    assert.deepEqual(runLinks(refused), []);
     for (const [name, pending] of Object.entries(pages)) {
       const text = await (await pending).text();
       assert.match(text, /Sign in again|Start again/, name);

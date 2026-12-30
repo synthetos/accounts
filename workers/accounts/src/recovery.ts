@@ -34,8 +34,9 @@ function peopleProblem(status: number, reason: string, query: string) {
   return null;
 }
 
-// Only fixed GET links: same-origin, or Run's fixed home (run). Never replay a mutation or echo form values.
-export function formProblem(request: Request, status: number, reason: string, run: string | null = null): Response | null {
+// Only fixed, same-origin GET links. Never replay a mutation or echo form values.
+// The sign-in route draws its own refused-form page with Run's stored home; the /login case here is a fallback.
+export function formProblem(request: Request, status: number, reason: string): Response | null {
   if (request.method !== 'POST' || !browser(request)) return null;
   const { pathname: path } = new URL(request.url);
   if (['/admin/people/add', '/admin/people/change'].includes(path)) {
@@ -45,16 +46,16 @@ export function formProblem(request: Request, status: number, reason: string, ru
     }
     return peopleProblem(status, reason, query);
   }
-  return status === 403 ? refusedForm(path, reason, run) : null;
+  return status === 403 ? refusedForm(path, reason) : null;
 }
 
-function refusedForm(path: string, reason: string, run: string | null) {
+function refusedForm(path: string, reason: string) {
   const status = 403;
   if (path === '/account/sessions/revoke' && reason === 'action_refused') {
     return problem(status, 'Session unavailable', 'Check your active sessions.', 'account');
   }
   if (path === '/login' && (reason === 'csrf_denied' || reason === 'request_refused')) {
-    return problem(status, 'Sign-in did not start', 'This form may have expired. If you started in Run, try again there.', 'login', run);
+    return problem(status, 'Sign-in did not start', 'This form may have expired. If you started in Run, try again there.', 'login');
   }
   if (reason === 'step_up_required' && (path === '/account/identities/link' || path === '/account/identities/unlink')) {
     return problem(status, 'Verify your identity again', 'Open Linked accounts and choose Verify with GitHub. Then try again.', 'settings');

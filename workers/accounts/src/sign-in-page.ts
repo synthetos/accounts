@@ -21,6 +21,15 @@ export function expiredLink(home: string | null): string {
     jsx('a', { href: home || '/account' }, home ? 'Start again at Run' : 'Your account')));
 }
 
+// home: Run's home from the stored Run client. A plain new sign-in stays for people who started here.
+export function refusedLogin(home: string | null): string {
+  const again = jsx('a', { href: '/login', class: home ? 'other' : undefined }, 'Sign in again');
+  return String(jsx('section', { class: 'signin' },
+    jsx('h2', null, 'Sign-in did not start'),
+    jsx('p', null, 'This form may have expired.'),
+    home ? jsx('div', { class: 'actions' }, jsx('a', { href: home }, 'Start again at Run'), again) : again));
+}
+
 export function cancelledSignIn(retry: string): string {
   return String(jsx('section', { class: 'signin' },
     jsx('h2', null, 'Sign-in was cancelled'),

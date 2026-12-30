@@ -17,7 +17,8 @@ test('two login forms can both start with the current browser cookies', async t 
   for (const form of [a, b]) {
     const { response } = await f.start(form, { Cookie });
     assert.equal(response.status, 303);
-    assert.ok(response.headers.getSetCookie().includes(form.cookie.split('=')[0] + '=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0'));
+    // The form stays usable for its ten minutes, so a repeated press starts again.
+    assert.ok(!response.headers.getSetCookie().some(line => line.startsWith(form.cookie.split('=')[0] + '=')));
   }
 });
 
