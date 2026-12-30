@@ -17,7 +17,7 @@ const SESSION_FIELDS = `(SELECT role FROM roles WHERE user_id=u.id) AS role,s.id
   (SELECT json_group_array(json_object('provider',provider,'id',provider_subject,'login',login)) FROM identities WHERE user_id=u.id) AS identities_json`;
 const RP_IDLE = 12 * 3600;
 const RP_ABSOLUTE = 7 * 86400;
-const PENDANT_IDLE = 30 * 86400;
+export const PENDANT_IDLE = 30 * 86400;
 const PENDANT_ABSOLUTE = 90 * 86400;
 const PHONE_GRANT = `AND nonce IS NOT NULL AND json_array_length(c.redirect_uris_json)=1
   AND c.kind='binding' AND c.secret_hash IS NULL

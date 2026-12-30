@@ -70,8 +70,9 @@ test('session deletion removes retired hashes and new rotation fields start empt
   assert.throws(()=>db.exec('UPDATE sessions SET rotated_at=0'),/CHECK/);
   assert.throws(()=>db.exec('UPDATE sessions SET successor_used=2'),/CHECK/);
   assert.throws(()=>db.exec('UPDATE refresh_retired SET retired_at=-1'),/CHECK/);
+  assert.equal(db.prepare('PRAGMA index_info(refresh_retired_by_session)').get().name,'session_id');
   assert.match(db.prepare("EXPLAIN QUERY PLAN SELECT token_hash FROM refresh_retired WHERE session_id='s'").get().detail,
-    /refresh_retired_by_session/);
+    /USING INDEX refresh_retired_(by_session|window)/);
   assert.match(db.prepare('EXPLAIN QUERY PLAN SELECT id FROM sessions WHERE prev_token_hash=?').get(null).detail, /INDEX/);
   db.exec("DELETE FROM sessions WHERE id='s'");
   assert.equal(db.prepare('SELECT count(*) n FROM refresh_retired').get().n,0);

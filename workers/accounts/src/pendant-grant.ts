@@ -5,15 +5,35 @@ import type { Identity, OidcStore } from './oidc-store.ts';
 import { ACCESS_SECONDS, pendantConfig, signAccessToken } from './pendant-access.ts';
 import { check, single } from './security.ts';
 import { signing } from './signing.ts';
+import { PhoneRenewals } from './pendant-renew.ts';
 
 type Context = {env:Env; store:OidcStore; now:number};
 const fields = ['grant_type','client_id','code','code_verifier','redirect_uri'];
+const renewal = ['grant_type','client_id','refresh_token'];
+
+async function renew(ctx:Context, body:URLSearchParams) {
+  const config = pendantConfig(ctx.env);
+  const id = single(body,'client_id');
+  const platform = id === config.clients.android ? 'android' : 'ios';
+  check(config.clients[platform] === id,401,'invalid_client');
+  const uri = new URL('/auth/pendant/'+platform,config.audience).href;
+  const client = await ctx.store.publicClient(id,uri);
+  check(client?.platform === platform,401,'invalid_client');
+  check(ctx.env.IDENTITY,503,'service_unavailable');
+  const signer = await signing(ctx.env);
+  const result = await new PhoneRenewals(ctx.env.IDENTITY).renew(id,single(body,'refresh_token'),ctx.now);
+  const access = await signAccessToken(ctx.env,{platform,sub:result.sub,sid:result.sid},ctx.now,signer);
+  return Response.json({access_token:access,token_type:'Bearer',expires_in:ACCESS_SECONDS,
+    refresh_token:result.refresh,scope:'openid run.pendant'},{headers:{Pragma:'no-cache'}});
+}
 
 export async function phoneGrant(request:Request, ctx:Context, guards:Guards) {
   check(!request.headers.has('Origin'));
   check(request.headers.get('Content-Type')?.split(';')[0]?.trim() === 'application/x-www-form-urlencoded');
   const body = new URLSearchParams(await guards.body('protocol'));
-  for (const name of body.keys()) check(fields.includes(name) && body.getAll(name).length === 1);
+  const allowed = body.get('grant_type') === 'refresh_token' ? renewal : fields;
+  for (const name of body.keys()) check(allowed.includes(name) && body.getAll(name).length === 1);
+  if (allowed === renewal) return renew(ctx,body);
   const clientId = body.get('client_id');
   check(clientId,401,'invalid_client');
   const redirectUri = single(body,'redirect_uri');
