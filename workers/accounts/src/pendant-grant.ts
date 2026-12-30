@@ -59,10 +59,20 @@ async function renew(ctx:Context, body:URLSearchParams) {
     refresh_token:result.refresh,scope:'openid run.pendant'},{headers:{Pragma:'no-cache'}});
 }
 
+async function grantForm(guards:Guards) {
+  try {
+    return new URLSearchParams(await guards.body('protocol'));
+  } catch (error) {
+    // Without Basic authentication the client must be identified by a bounded form.
+    if (error instanceof HttpError && error.status === 413) throw new HttpError(401,'invalid_client');
+    throw error;
+  }
+}
+
 async function phoneGrant(request:Request, ctx:Context, guards:Guards) {
   check(!request.headers.has('Origin'));
   check(request.headers.get('Content-Type')?.split(';')[0]?.trim() === 'application/x-www-form-urlencoded');
-  const body = new URLSearchParams(await guards.body('protocol'));
+  const body = await grantForm(guards);
   check(!body.has('client_secret') && (!body.has('grant_type') || body.has('client_id')),401,'invalid_client');
   const allowed = body.get('grant_type') === 'refresh_token' ? renewal : fields;
   for (const name of body.keys()) check(allowed.includes(name) && body.getAll(name).length === 1);

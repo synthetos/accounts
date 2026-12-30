@@ -34,6 +34,20 @@ test('the shared address budget charges refusals and blocks both paths before lo
   assert.equal((await f.post(valid,headers,'/revoke')).status,200);
 });
 
+test('an oversized public grant fails authentication before client lookup and counts once', async t=>{
+  const f = await phoneFixture(t);
+  const reads = t.mock.method(OidcStore.prototype,'publicClient');
+  const headers = {'CF-Connecting-IP':'192.0.2.1'};
+  const body = {client_id:'run-pendant-ios',grant_type:'refresh_token',refresh_token:'x'.repeat(8193)};
+  const response = await f.post(body,headers);
+  assert.equal(response.status,401);
+  assert.deepEqual(await response.json(),{error:'invalid_client'});
+  assert.equal(response.headers.get('WWW-Authenticate'),'Basic realm="accounts"');
+  assert.equal(f.db.prepare('SELECT attempts FROM login_rate_limits').get().attempts,1);
+  assert.equal((await f.post(body,headers,'/revoke')).status,413);
+  assert.equal(reads.mock.callCount(),0);
+});
+
 test('the address check never writes for successful sign-in, renewal or sign-out',async t=>{
   const f = await phoneFixture(t);
   const client_id = 'run-pendant-ios';
