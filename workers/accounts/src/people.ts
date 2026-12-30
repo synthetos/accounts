@@ -48,7 +48,7 @@ export async function people(request: Request, env: Env, { now, formKey, guards 
   const hash = token ? await hashToken(token) : null;
   const sessions = new Store(env.IDENTITY);
   const session = hash ? await sessions.validate(hash, now) : null;
-  if (!session && await needsRecovery(request, sessions, hash, now)) return expiredForm();
+  if (!session && await needsRecovery(request, sessions, hash, now)) return expiredForm(env);
   check(session && hash && (session.role === 'admin' || session.role === 'moderator'), 403, 'Access denied.');
   const store = new RoleStore(env.IDENTITY);
   if (url.pathname === '/admin/people' && request.method === 'GET') {

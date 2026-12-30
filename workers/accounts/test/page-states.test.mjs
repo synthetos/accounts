@@ -114,7 +114,7 @@ test('browser notices and form recovery pages', async () => {
     [login, 403, 'request_refused'], [link, 403, 'step_up_required'], [unlink, 403, 'step_up_required'],
     ['/account/sessions/revoke', 403, 'csrf_denied'],
   ]) {
-    const res = formProblem(request(path, 'POST'), path, status, reason);
+    const res = formProblem(request(path, 'POST'), status, reason);
     assert.equal(res.status, status);
     pin(path + ' ' + status + ' ' + reason, await res.text());
   }
@@ -131,10 +131,10 @@ test('browser notices and form recovery pages', async () => {
 
 test('unrecognized errors, methods and non-browser requests keep their fallback', async () => {
   for (const req of [request(change), request(change, 'POST', 'application/json')]) {
-    assert.equal(formProblem(req, change, 403, 'csrf_denied'), null);
+    assert.equal(formProblem(req, 403, 'csrf_denied'), null);
   }
   for (const [path, status] of [[change, 409], [change, 403], [login, 400], [login, 403]]) {
-    assert.equal(formProblem(request(path, 'POST'), path, status, 'other'), null);
+    assert.equal(formProblem(request(path, 'POST'), status, 'other'), null);
   }
   for (const req of [request('/token'), request('/', 'GET', 'application/json')]) {
     assert.equal(browserFallback(req, 503, 'disabled'), null);

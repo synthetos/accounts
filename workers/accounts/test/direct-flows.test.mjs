@@ -24,7 +24,7 @@ test('expired sign-in retry offers the configured Run home or the local account'
 test('expired forms return to the right page without offering to replay the change', async () => {
   for (const [path, back] of [['/login', '/login'], ['/admin/people/change', '/admin/people'], ['/account/logout', '/account']]) {
     const request = new Request(origin + path, { method: 'POST', headers: { Accept: 'text/html' }, body: 'private-value' });
-    const result = formProblem(request, path, 403, 'csrf_denied');
+    const result = formProblem(request, 403, 'csrf_denied');
     assert.equal(result.status, 403);
     const html = await result.text();
     assert.ok(html.includes('href="' + back + '"'));

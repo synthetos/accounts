@@ -19,6 +19,7 @@ import { githubWebhook } from './github-webhook.ts';
 import { people } from './people.ts';
 import { browserFallback, formProblem, missingPage } from './recovery.ts';
 import { page, accountStyles, signInProblem } from './page.ts';
+import { runHome } from './run-home.ts';
 import type { ProviderProfile } from '../../../packages/idp/src/index.ts';
 import { account } from './account.ts';
 import { oidc } from './oidc.ts';
@@ -116,7 +117,7 @@ export function createApp(deps: Dependencies = {}) {
   // Use the original encoded path. Decoding aliases here would widen the public route.
   const app = new Hono<Bindings>({ getPath: request => new URL(request.url).pathname });
   app.use(responseHeaders);
-  app.onError((error, c) => failure(c.req.raw, error));
+  app.onError((error, c) => failure(c.req.raw, error, c.env));
   app.notFound(c => missingPage(c.req.raw));
   app.on('GET', fontPaths, (c, next) => {
     const bytes = fontFile(c.req.path, deps.fonts);
@@ -157,7 +158,7 @@ export function createApp(deps: Dependencies = {}) {
   return {
     async fetch(request: Request, env: Env = {}): Promise<Response> {
       try { return await app.fetch(request, env); }
-      catch (error) { return failure(request, error); }
+      catch (error) { return failure(request, error, env); }
     },
   };
 }
@@ -178,22 +179,24 @@ function protocolFailure(path: string, error: unknown) {
   });
 }
 
-function requestFailure(request: Request, path: string, error: HttpError) {
+function requestFailure(request: Request, error: HttpError, run: string | null) {
   if (request.method === 'GET' && request.headers.get('Accept')?.includes('text/html')) {
-    const html = signInProblem(new URL(request.url).pathname, error.status, error.message);
+    const html = signInProblem(new URL(request.url).pathname, error.status, error.message, { run });
     if (html) return response(html, error.status, {}, { html: true });
   }
-  return formProblem(request, path, error.status, error.message) ??
-    browserFallback(request, error.status, error.message) ?? response(error.message, error.status);
+  return formProblem(request, error.status, error.message, run) ??
+    browserFallback(request, error.status, error.message, run) ?? response(error.message, error.status);
 }
 
-function failure(request: Request, error: unknown) {
+function failure(request: Request, error: unknown, env: Env | undefined) {
   // Never log the request, URL, upstream error, token, code, state or cookie.
   const path = new URL(request.url).pathname;
+  // Run's link comes from the configured origin only, never from this request.
+  const run = runHome(env?.ACCOUNT_ORIGIN);
   if (path === '/token' || path === '/introspect' || path === '/revoke') return protocolFailure(path, error);
-  if (error instanceof HttpError) return requestFailure(request, path, error);
-  if (error instanceof AuthError) return formProblem(request, path, 403, error.code) ??
+  if (error instanceof HttpError) return requestFailure(request, error, run);
+  if (error instanceof AuthError) return formProblem(request, 403, error.code, run) ??
     browserFallback(request, 403, 'request_refused') ?? response('request_refused', 403);
-  if (error instanceof ProviderError) return browserFallback(request, 502, 'sign_in_unavailable') ?? response('sign_in_unavailable', 502);
+  if (error instanceof ProviderError) return browserFallback(request, 502, 'sign_in_unavailable', run) ?? response('sign_in_unavailable', 502);
   return browserFallback(request, 503, 'service_unavailable') ?? response('service_unavailable', 503);
 }

@@ -22,19 +22,21 @@ function retryLink(target: { peopleQuery: string } | { switchUser: string }) {
 
 type NoticeTarget = keyof typeof links | { peopleQuery: string } | { switchUser: string };
 
-export function notice(title: string, detail?: string, target?: NoticeTarget): string {
-  return page(noticeCard(title, detail, target));
+/** run: Run's fixed home (run-home.ts), drawn beside the link. Callers pass it only for sign-in dead ends, where /login cannot know where the person came from. */
+export function notice(title: string, detail?: string, target?: NoticeTarget, run: string | null = null): string {
+  return page(noticeCard(title, detail, target, run));
 }
 
-export function noticeCard(title: string, detail?: string, target?: NoticeTarget): string {
+export function noticeCard(title: string, detail?: string, target?: NoticeTarget, run: string | null = null): string {
   const link = typeof target === 'object' ? retryLink(target) : target && links[target];
+  const anchor = link && jsx('a', { href: link[0] }, link[1]);
   return String(jsx('section', { class: 'signin' },
     jsx('h2', null, title),
     detail && jsx('p', null, detail),
-    link && jsx('a', { href: link[0] }, link[1])));
+    run && anchor ? jsx('div', { class: 'actions' }, anchor, jsx('a', { class: 'other', href: run }, 'Open Run')) : anchor));
 }
 
-function callbackProblem(status: number, message: string, resume: string) {
+function callbackProblem(status: number, message: string, resume: string, run: string | null) {
   if (status === 403 && message === 'access_removed') {
     return notice('Access removed', 'This account no longer has access.', { switchUser: resume });
   }
@@ -42,7 +44,7 @@ function callbackProblem(status: number, message: string, resume: string) {
     return notice('Verification could not finish', 'Open Linked accounts and verify again.', 'account');
   }
   if (status === 400 && message === 'sign_in_refused') {
-    return notice('This sign-in link is unavailable', 'Start sign-in again.', 'restart');
+    return notice('This sign-in link is unavailable', 'Start sign-in again.', 'restart', run);
   }
   if (status === 403 && message === 'This GitHub account has not been invited. Accounts are invite-only for now.') {
     return notice('Invitation required', 'This GitHub account has not been invited. Sign in with the invited GitHub account.', { switchUser: resume });
@@ -53,16 +55,17 @@ function callbackProblem(status: number, message: string, resume: string) {
 export const USERNAME_HINT = 'Use up to 39 letters, numbers or hyphens for the GitHub username or ID.';
 
 /** Browser-only recovery text. Never echo a callback URL, state or provider message. */
-export function signInProblem(path: string, status: number, message: string, resume = ''): string | null {
+export function signInProblem(path: string, status: number, message: string,
+  { resume = '', run = null }: { resume?: string; run?: string | null } = {}): string | null {
   if ((path === '/admin/people' || path.startsWith('/admin/people/')) && status === 403 && message === 'Access denied.') {
     return notice('Access denied', 'Only admins and moderators can view People. Check which account you’re using.', 'account');
   }
   if (path === '/admin/people' && status === 400 && message === 'request_refused') {
     return notice('Check your search', 'Check your search, role filter and page number. ' + USERNAME_HINT, 'people');
   }
-  if (path === '/auth/github/callback') return callbackProblem(status, message, resume);
+  if (path === '/auth/github/callback') return callbackProblem(status, message, resume, run);
   if (path.startsWith('/authorize/resume/') && status === 400 && message === 'request_refused') {
-    return notice('This sign-in link is unavailable', 'Reopen the app and sign in again.', 'account');
+    return notice('This sign-in link is unavailable', 'Reopen the app and sign in again.', 'account', run);
   }
   return null;
 }
@@ -116,6 +119,8 @@ label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}
 .signin h2{margin:0;line-height:1.2}.signin p{margin:12px 0 22px}
 .signin button,.signin a{display:inline-block;font-size:15px;font-weight:600;color:var(--panel);background:var(--accent);padding:11px 16px;border-radius:5px;text-decoration:none}
 .signin button:hover,.signin a:hover{text-decoration:underline}
+.signin a.other{color:var(--accent);background:none;border:1px solid var(--accent);padding:10px 15px}
+.profile-links{display:flex;flex-wrap:wrap;gap:8px 24px}
 .skip-sessions:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .skip-sessions:focus{display:inline-block;margin-bottom:8px}
 .settings summary:focus-visible{outline-offset:-3px}

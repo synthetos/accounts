@@ -7,6 +7,7 @@ import { AccountStore } from './account-store.ts';
 import { accountMessage, accountPage, confirmSignOut, continueToGitHub } from './account-page.ts';
 import { Store, type AccountSession } from './store.ts';
 import { check, single } from './security.ts';
+import { runHome } from './run-home.ts';
 
 const routes: Readonly<Record<string, string>> = { '/account/step-up': 'step_up', '/account/identities/link': 'link',
     '/account/identities/unlink': 'unlink', '/account/sessions/revoke': 'revoke', '/account/sessions/revoke-all': 'revoke_all',
@@ -15,8 +16,8 @@ const SID = '__Host-acct_sid';
 const managementCookie = (stateHash: string) => '__Host-acct_manage_' + stateHash;
 export interface AccountResponse { body: string | null; status: number; headers?: HeadersInit; html?: boolean; form?: boolean }
 const redirect = (headers: Record<string, string> = {}): AccountResponse => ({ body: null, status: 303, headers: { Location: '/account', ...headers } });
-export function expiredForm(): AccountResponse {
-  return { body: accountMessage('Your session has ended. No changes were made.', true),
+export function expiredForm(env: Env): AccountResponse {
+  return { body: accountMessage('Your session has ended. No changes were made.', true, runHome(env.ACCOUNT_ORIGIN)),
     status: 401, headers: { Location: '/login', 'Set-Cookie': clearHostCookie(SID, 'Lax') }, html: true };
 }
 
@@ -53,14 +54,14 @@ export async function account(request: Request, env: Env, forms: SessionForms, o
   const session = hash ? await new Store(env.IDENTITY).validate(hash, now) : null;
   if (session === null || hash === null) {
     if (request.method === 'GET') return redirect({ Location: '/login', 'Set-Cookie': clearHostCookie(SID, 'Lax') });
-    return expiredForm();
+    return expiredForm(env);
   }
   if (request.method === 'GET') {
     if (url.pathname === '/account/sessions/confirm') return confirmSignOut(session.id, now, formKey);
     if (url.pathname === '/' || url.pathname === '/account') {
       const dashboard = await db.dashboard(hash, now);
       const roleChanged = await showRoleChange(url, env.IDENTITY, session, now);
-      return accountPage({ ...dashboard, roleChanged }, now, session, formKey);
+      return accountPage({ ...dashboard, roleChanged, run: runHome(env.ACCOUNT_ORIGIN) }, now, session, formKey);
     }
     return { body: 'Not found.', status: 404 };
   }
@@ -104,7 +105,8 @@ function accountActions(db: AccountStore, env: AccountEnv, forms: SessionForms, 
       const accepted = await db.finishStepUp(hash, flow, provider.name, profile.subject, finishedAt);
       if (!accepted) {
         headers.append('Set-Cookie', clearHostCookie(SID, 'Lax'));
-        return { body: accountMessage('That GitHub account isn’t linked to this Synthetos account. We signed you out of this session.', true), status: 403, headers, html: true };
+        return { body: accountMessage('That GitHub account isn’t linked to this Synthetos account. We signed you out of this session.', true,
+          runHome(env.ACCOUNT_ORIGIN)), status: 403, headers, html: true };
       }
     } else {
       await db.finishLink(hash, flow, provider.name, profile, finishedAt);
