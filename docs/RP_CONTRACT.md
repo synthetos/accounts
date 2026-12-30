@@ -3,10 +3,11 @@
 This is a restricted first-party authorization-code profile, following
 [OIDC Core's code flow](https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowAuth)
 and [PKCE S256](https://www.rfc-editor.org/rfc/rfc7636#section-4).
-It is not a claim of full OIDC conformance. Only `response_type=code`, `scope=openid`,
-query responses, S256, ES256 and single string audiences are supported. Implicit,
-hybrid, refresh tokens, dynamic registration, request objects, additional scopes
-and prompt modes other than `none` are refused. There is no UserInfo endpoint.
+It supports `response_type=code`, query responses, S256, ES256 and single string
+audiences. Browser clients use only `scope=openid`. Only the two native pendant
+clients use an additional scope and refresh tokens. Implicit and hybrid flows,
+dynamic registration, request objects and prompt modes other than `none` are
+refused. There is no UserInfo endpoint.
 
 ## Registration and browser handoff
 
@@ -19,7 +20,7 @@ registered callback. Confidential clients have a SHA-256 secret hash; provision
 an independent random 256-bit secret, never a GitHub secret. No production clients
 or secrets are provisioned by these migrations.
 
-The RP starts a flow with independent random state, an OIDC nonce and an S256
+The browser RP starts a flow with independent random state, an OIDC nonce and an S256
 verifier. Store the verifier, exact redirect, validated local return path and
 SHA-256 of the RP's random pre-auth cookie nonce server-side. The pre-auth cookie
 must be host-only, Secure, HttpOnly and Lax, with a ten-minute expiry. Consume that
@@ -100,7 +101,9 @@ Every user-affecting RPC accepts a session token and derives the user from it:
   step-up writer and management UI. An RP session gets this marker only from a
   new code exchange after verification; ordinary sign-in does not set it. Product fan-out/retries/finalization are still future work.
 
-All methods enforce `client=run`; a forum or accounts token cannot be substituted.
+All methods enforce `client=run` except `signingKeys()` and `pendantSessionActive(sid)`,
+described below. Neither exception accepts a session token. A forum or accounts
+token cannot be substituted for a Run token.
 The RP must enforce its own CSRF, Origin and browser authorization checks before
 invoking RPC mutations. RPC errors contain only static refusal codes, never D1
 statements, token bindings or upstream errors. No method accepts a raw user ID or
@@ -167,6 +170,53 @@ will invalidate their application caches immediately. Notices need signature,
 replay, retry and delivery-failure tests; they are not implemented here.
 Introspection remains the reliable fallback when a notice is lost. Forumbot's
 cache and write-path integration tests belong to that RP and remain outstanding.
+
+## Native public clients (Run pendant)
+
+`run-pendant-android` and `run-pendant-ios` each require a `binding` row in
+`oauth_clients`, a `public_clients` row and one exact HTTPS callback per environment.
+They have no secret or RPC access. They open the system browser for `/authorize`
+with `scope=openid run.pendant`, a required nonce and S256. Other clients keep
+`scope=openid` and cannot request `run.pendant`. The discovery document remains
+byte-for-byte unchanged and deliberately omits `refresh_token`, `run.pendant` and `none`.
+
+An `Authorization` header selects confidential processing on `POST /token`, which
+refuses public clients. `POST /revoke` refuses any such header. Without the header,
+both endpoints accept only public clients and reject requests with `Origin`.
+Other client IDs receive 401 `invalid_client` before code or session lookup.
+Public clients cannot use `/introspect`.
+
+A code grant sends exactly `grant_type=authorization_code`, `client_id`, `code`,
+`code_verifier` and `redirect_uri` as form fields. It receives `access_token`,
+`token_type=Bearer`, `expires_in=300`, `refresh_token`, `id_token` (60 seconds,
+with the nonce) and `scope=openid run.pendant`. A renewal sends exactly
+`grant_type=refresh_token`, `client_id` and `refresh_token` and receives the same
+fields except `id_token`. Both grants require an active user with `run.connect`.
+Loss of eligibility returns `invalid_grant`. Rate limits return 429 and revoke nothing.
+
+Access tokens are ES256 JWTs with `typ=at+jwt` and exactly the claims `iss`, `aud`,
+`sub`, `client_id`, `scope=run.pendant`, `sid`, `jti`, `iat` and `exp = iat + 300`
+in integer seconds. They use the ID-token key set. Publish the next key through
+`ID_TOKEN_NEXT_JWKS` at least 30 minutes before it signs. Keep a retired key
+published for at least 10 minutes.
+
+The refresh token is the session bearer. Each renewal rotates it in one conditional
+update. For 60 seconds after retirement, a token can be reused if no later token
+has been used. Each retry retires the newest unused token. Other reuse of a known
+retired token revokes the session (`refresh_reuse`). Retired hashes are kept for
+7 days and pruned 100 at a time on rotation. Each session allows 10 renewals per
+10 minutes. Code exchange sets the idle and absolute limits. Renewal never moves
+the absolute limit. An account holds at most 8 live public sessions. A ninth
+sign-in evicts the least recently used in the same batch. Failed public requests
+count against a per-address limit.
+
+`POST /revoke` takes `client_id`, `token` and an optional `token_type_hint`. It
+revokes a matching session for that client and answers 200 whether or not it matched.
+
+`RunEntrypoint.signingKeys()` returns the published public keys.
+`pendantSessionActive(sid)` returns `active` for a live, expired or evicted public
+session whose user is active and holds `run.connect`. It returns `revoked` in
+all other cases, including an unknown session ID. It never writes.
 
 ## Identity and signing
 
