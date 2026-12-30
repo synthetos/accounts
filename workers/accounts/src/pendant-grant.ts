@@ -1,0 +1,41 @@
+import { hashToken, pkceChallenge, randomToken, signIdToken } from '../../../packages/auth-core/src/index.ts';
+import type { Env } from './app.ts';
+import type { Guards } from './middleware/guards.ts';
+import type { Identity, OidcStore } from './oidc-store.ts';
+import { ACCESS_SECONDS, pendantConfig, signAccessToken } from './pendant-access.ts';
+import { check, single } from './security.ts';
+import { signing } from './signing.ts';
+
+type Context = {env:Env; store:OidcStore; now:number};
+const fields = ['grant_type','client_id','code','code_verifier','redirect_uri'];
+
+export async function phoneGrant(request:Request, ctx:Context, guards:Guards) {
+  check(!request.headers.has('Origin'));
+  check(request.headers.get('Content-Type')?.split(';')[0]?.trim() === 'application/x-www-form-urlencoded');
+  const body = new URLSearchParams(await guards.body('protocol'));
+  for (const name of body.keys()) check(fields.includes(name) && body.getAll(name).length === 1);
+  const clientId = body.get('client_id');
+  check(clientId,401,'invalid_client');
+  const redirectUri = single(body,'redirect_uri');
+  const client = await ctx.store.publicClient(clientId,redirectUri);
+  check(client && client.kind === 'binding' && client.secret_hash === null,401,'invalid_client');
+  const config = pendantConfig(ctx.env);
+  check(config.clients[client.platform] === clientId,401,'invalid_client');
+  check(single(body,'grant_type') === 'authorization_code',400,'unsupported_grant_type');
+  const challenge = await pkceChallenge(single(body,'code_verifier'));
+  const codeHash = await hashToken(single(body,'code'));
+  const signer = await signing(ctx.env);
+  const refresh = randomToken();
+  const row = await ctx.store.redeem({
+    codeHash,challenge,client:clientId,kind:'binding',secretHash:null,platform:client.platform,
+    redirectUri,device:null,shared:false,tokenHash:await hashToken(refresh),
+  },ctx.now);
+  check(row.nonce,400,'invalid_grant');
+  const id = await signIdToken({
+    iss:config.issuer, sub:row.sub, aud:clientId, iat:ctx.now, exp:ctx.now+60, auth_time:row.auth_at,
+    identities:JSON.parse(row.identities_json) as Identity[], nonce:row.nonce,
+  },signer.privateKey,signer.kid);
+  const access = await signAccessToken(ctx.env,{platform:client.platform,sub:row.sub,sid:row.id},ctx.now,signer);
+  return Response.json({access_token:access,token_type:'Bearer',expires_in:ACCESS_SECONDS,
+    refresh_token:refresh,id_token:id,scope:'openid run.pendant'},{headers:{Pragma:'no-cache'}});
+}

@@ -2,6 +2,7 @@ import { capabilities, type Role, type Capability } from './roles.ts';
 import { AuthError, clearHostCookie, hashToken, hostCookie, pkceChallenge, randomToken, readHostCookie, signIdToken } from '../../../packages/auth-core/src/index.ts';
 import { decodeBase64url } from '../../../packages/auth-core/src/encoding.ts';
 import { signing } from './signing.ts';
+import { phoneGrant } from './pendant-grant.ts';
 import type { Env } from './app.ts';
 import type { Guards } from './middleware/guards.ts';
 import { OidcStore, type Authorization, type Client, type Identity, type Session } from './oidc-store.ts';
@@ -150,6 +151,7 @@ export async function oidc(request: Request, env: Env, now: number, guards: Guar
   if (request.method === 'GET' && url.pathname === '/jwks') return Response.json({ keys: (await signing(env)).keys });
   if (request.method === 'POST' && url.pathname === '/introspect') return introspect(request, store, now, guards);
   if (request.method === 'POST' && url.pathname === '/token') {
+    if (!request.headers.has('Authorization')) return phoneGrant(request, {env,store,now}, guards);
     return issueToken(await confidentialClient(request, store), env, now, guards);
   }
   if (request.method !== 'GET' || (url.pathname !== '/authorize' && !url.pathname.startsWith('/authorize/resume/'))) return null;
