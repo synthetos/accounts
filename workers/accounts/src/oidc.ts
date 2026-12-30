@@ -46,19 +46,34 @@ function redirect(client: Client, value: string, mismatch = 'request_refused'): 
   // The run binding has one callback; deployment registration must not create ambiguous return paths.
   if (client.id === 'run') check(registered.length === 1 && client.kind === 'binding');
 }
+async function authorizationClient(params: URLSearchParams, store: OidcStore, nonce: string | null) {
+  const id = single(params, 'client_id'); bounded(id, 100);
+  const redirectUri = single(params, 'redirect_uri');
+  const scope = single(params, 'scope');
+  const client = await store.client(id);
+  if (client) {
+    check(id !== 'accounts' && scope === 'openid');
+    redirect(client, redirectUri);
+  } else {
+    check(scope === 'openid run.pendant');
+    check(nonce !== null);
+    bounded(redirectUri, 2048);
+    check(await store.publicClient(id, redirectUri) !== null);
+  }
+  return { client: id, redirectUri };
+}
+
 async function authorization(params: URLSearchParams, store: OidcStore): Promise<Authorization> {
   // Unsupported request objects, response modes, scopes and prompt combinations fail closed.
   const allowed = ['response_type','client_id','redirect_uri','scope','state','code_challenge','code_challenge_method','nonce','prompt'];
   for (const name of params.keys()) check(allowed.includes(name) && params.getAll(name).length === 1);
-  check(single(params, 'response_type') === 'code' && single(params, 'scope') === 'openid' && single(params, 'code_challenge_method') === 'S256');
-  const id = single(params, 'client_id'); bounded(id, 100);
-  const client = await store.client(id); check(client !== null && id !== 'accounts');
-  const redirectUri = single(params, 'redirect_uri'); redirect(client, redirectUri);
+  check(single(params, 'response_type') === 'code' && single(params, 'code_challenge_method') === 'S256');
   const challenge = single(params, 'code_challenge'); check(challenge.length === 43 && decodeBase64url(challenge).length === 32);
   const state = single(params, 'state'); bounded(state);
   const nonce = params.has('nonce') ? single(params, 'nonce') : null; if (nonce !== null) bounded(nonce);
   const prompt = params.has('prompt') ? single(params, 'prompt') : null; check(prompt === null || prompt === 'none');
-  return { client: id, redirectUri, challenge, state, nonce, prompt };
+  const client = await authorizationClient(params, store, nonce);
+  return { ...client, challenge, state, nonce, prompt };
 }
 interface PublicKey extends JsonWebKey { kid: string; alg: 'ES256'; use: 'sig'; kty: 'EC'; crv: 'P-256'; x: string; y: string }
 async function publicJwk(value: JsonWebKey): Promise<PublicKey> {

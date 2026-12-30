@@ -22,7 +22,7 @@ const INTROSPECTION_WINDOW = 60;
 
 /** Each instance starts with a primary read; no identity or session cache survives requests. */
 export class OidcStore extends PrimaryStore {
-  async publicClient(id: string, redirectUri?: string) {
+  async publicClient(id: string, redirectUri: string) {
     const row = await this.q(`SELECT c.id,c.kind,c.secret_hash,c.redirect_uris_json,p.platform
       FROM oauth_clients c JOIN public_clients p ON p.client=c.id WHERE c.id=?`, id)
       .first<Client & { platform: 'android' | 'ios' }>();
@@ -34,7 +34,7 @@ export class OidcStore extends PrimaryStore {
     if (!validCallback(callback)) return null;
     // Compare the exact registered spelling, including path and query.
     // Parsing is only for checking HTTPS and excluding credentials and fragments.
-    if (redirectUri !== undefined && callback !== redirectUri) return null;
+    if (callback !== redirectUri) return null;
     return row;
   }
 
