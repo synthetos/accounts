@@ -63,6 +63,7 @@ async function phoneGrant(request:Request, ctx:Context, guards:Guards) {
   check(!request.headers.has('Origin'));
   check(request.headers.get('Content-Type')?.split(';')[0]?.trim() === 'application/x-www-form-urlencoded');
   const body = new URLSearchParams(await guards.body('protocol'));
+  check(!body.has('client_secret') && (!body.has('grant_type') || body.has('client_id')),401,'invalid_client');
   const allowed = body.get('grant_type') === 'refresh_token' ? renewal : fields;
   for (const name of body.keys()) check(allowed.includes(name) && body.getAll(name).length === 1);
   if (allowed === renewal) return renew(ctx,body);
@@ -82,10 +83,10 @@ async function phoneGrant(request:Request, ctx:Context, guards:Guards) {
     codeHash,challenge,client:clientId,kind:'binding',secretHash:null,platform:client.platform,
     redirectUri,device:null,shared:false,tokenHash:await hashToken(refresh),
   },ctx.now);
-  check(row.nonce,400,'invalid_grant');
+  // PHONE_GRANT requires a nonempty nonce in the conditional code update.
   const id = await signIdToken({
     iss:config.issuer, sub:row.sub, aud:clientId, iat:ctx.now, exp:ctx.now+60, auth_time:row.auth_at,
-    identities:JSON.parse(row.identities_json) as Identity[], nonce:row.nonce,
+    identities:JSON.parse(row.identities_json) as Identity[], nonce:row.nonce as string,
   },signer.privateKey,signer.kid);
   const access = await signAccessToken(ctx.env,{platform:client.platform,sub:row.sub,sid:row.id},ctx.now,signer);
   return Response.json({access_token:access,token_type:'Bearer',expires_in:ACCESS_SECONDS,

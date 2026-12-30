@@ -42,7 +42,67 @@ test('one public code creates a bounded phone session and cannot be reused',asyn
   assert.equal(row.idle_expires_at-f.now,30*86400);
   assert.equal(row.abs_expires_at-f.now,90*86400);
   assert.deepEqual(await (await f.grant(flow)).json(),{error:'invalid_grant'});
-  assert.equal(await f.rpc().validateSession(data.refresh_token),null);
+  assert.deepEqual(f.db.prepare('SELECT * FROM sessions WHERE id=?').get(access.sid),row);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM sessions WHERE client=?').get(id.aud).n,1);
+});
+
+test('a body secret without Basic authentication preserves the confidential 401 challenge',async t=>{
+  const f = await phoneFixture(t);
+  const flow = await f.authorize('forum-synthetos');
+  const res = await f.post({grant_type:'authorization_code',code:flow.code,
+    code_verifier:flow.pkce.verifier,redirect_uri:flow.params.get('redirect_uri'),client_secret:'fixture'});
+  assert.equal(res.status,401);
+  assert.deepEqual(await res.json(),{error:'invalid_client'});
+  const phone = await f.phone();
+  assert.equal((await f.grant(phone,{client_secret:'fixture'})).status,401);
+  assert.equal((await f.post({grant_type:'refresh_token',code:flow.code,code_verifier:flow.pkce.verifier,
+    redirect_uri:flow.params.get('redirect_uri')})).status,401);
+  assert.equal(res.headers.get('WWW-Authenticate'),'Basic realm="accounts"');
+  assert.equal(f.db.prepare('SELECT used_at FROM auth_codes').get().used_at,null);
+});
+
+test('a missing or empty stored nonce prevents redemption before any session write',async t=>{
+  const f = await phoneFixture(t);
+  const flow = await f.phone();
+  for (const nonce of [null,'']) {
+    f.db.prepare('UPDATE auth_codes SET nonce=?').run(nonce);
+    assert.deepEqual(await (await f.grant(flow)).json(),{error:'invalid_grant'});
+    assert.equal(f.db.prepare('SELECT used_at FROM auth_codes').get().used_at,null);
+    assert.equal(f.db.prepare("SELECT count(*) n FROM sessions WHERE client<>'accounts'").get().n,0);
+  }
+});
+
+test('a ninth phone sign-in leaves all eight phones of another user live',async t=>{
+  const f = await phoneFixture(t);
+  const other = 'usr_01ARZ3NDEKTSV4RRFFQ69G5FAV';
+  f.db.prepare("INSERT INTO users(id,display_name,created_at) VALUES (?,'Other',1)").run(other);
+  f.db.prepare("INSERT INTO roles(user_id,role,granted_at) VALUES (?,'tester',1)").run(other);
+  const insert = f.db.prepare(`INSERT INTO sessions(token_hash,id,user_id,client,created_at,last_seen_at,
+    idle_expires_at,abs_expires_at,auth_at) VALUES(?,?,?,'run-pendant-ios',1,2,?,?,1)`);
+  for(let i=0;i<8;i++) insert.run(sha('other'+i),'other'+i,other,f.now+100,f.now+200);
+  const rows = () => f.db.prepare('SELECT * FROM sessions WHERE user_id=? ORDER BY id').all(other);
+  const before = rows();
+  for(let i=0;i<9;i++) assert.equal((await f.grant(await f.phone())).status,200);
+  assert.equal(before.length,8);
+  assert.deepEqual(rows(),before);
+});
+
+test('expired and revoked phones consume no slot and keep their original disposition',async t=>{
+  const f = await phoneFixture(t);
+  const ids = [];
+  for(let i=0;i<9;i++) {
+    if (i===7) f.now+=5;
+    const grant = await (await f.grant(await f.phone())).json();
+    ids.push(claims(grant.access_token).sid);
+    if (i===7) {
+      f.now+=1;
+      f.db.prepare('UPDATE sessions SET idle_expires_at=? WHERE id=?').run(f.now,ids[7]);
+    }
+  }
+  f.db.prepare("UPDATE sessions SET revoked_at=?,revoke_reason='user_revoked' WHERE id=?").run(f.now,ids[8]);
+  assert.equal((await f.grant(await f.phone())).status,200);
+  assert.equal(f.db.prepare("SELECT count(*) n FROM sessions WHERE revoke_reason='evicted'").get().n,0);
+  assert.equal(f.db.prepare("SELECT count(*) n FROM sessions WHERE client<>'accounts' AND revoked_at IS NULL AND idle_expires_at>?").get(f.now).n,8);
 });
 
 test('a missing Authorization header never admits another client or consumes its code',async t=>{

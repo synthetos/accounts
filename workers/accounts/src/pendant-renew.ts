@@ -2,6 +2,7 @@ import { hashToken, randomToken } from '../../../packages/auth-core/src/index.ts
 import { PrimaryStore } from './primary-store.ts';
 import { check } from './security.ts';
 import { PENDANT_IDLE } from './oidc-store.ts';
+import { CONNECT_ROLES } from './roles.ts';
 
 const WEEK = 7 * 86400;
 const WINDOW = 600;
@@ -9,7 +10,7 @@ const GRACE = 60;
 const LIMIT = 10;
 const ACTIVE = `client=? AND revoked_at IS NULL AND idle_expires_at>? AND abs_expires_at>? AND created_at<=?
   AND EXISTS(SELECT 1 FROM users JOIN roles ON roles.user_id=users.id
-    WHERE users.id=sessions.user_id AND users.status='active' AND roles.role IN ('tester','moderator','admin'))
+    WHERE users.id=sessions.user_id AND users.status='active' AND roles.role IN (${CONNECT_ROLES}))
   AND EXISTS(SELECT 1 FROM public_clients p JOIN oauth_clients c ON c.id=p.client
     WHERE p.client=sessions.client AND c.kind='binding' AND c.secret_hash IS NULL)`;
 const COUNT = `(SELECT COUNT(*) FROM refresh_retired r WHERE r.session_id=sessions.id AND r.retired_at>?)`;

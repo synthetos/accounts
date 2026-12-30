@@ -1,4 +1,4 @@
-import type { Role } from './roles.ts';
+import { CONNECT_ROLES, type Role } from './roles.ts';
 import { randomToken } from '../../../packages/auth-core/src/index.ts';
 import { check } from './security.ts';
 import { PrimaryStore } from './primary-store.ts';
@@ -19,10 +19,10 @@ const RP_IDLE = 12 * 3600;
 const RP_ABSOLUTE = 7 * 86400;
 export const PENDANT_IDLE = 30 * 86400;
 const PENDANT_ABSOLUTE = 90 * 86400;
-const PHONE_GRANT = `AND nonce IS NOT NULL AND json_array_length(c.redirect_uris_json)=1
+const PHONE_GRANT = `AND length(auth_codes.nonce)>0 AND json_array_length(c.redirect_uris_json)=1
   AND c.kind='binding' AND c.secret_hash IS NULL
   AND EXISTS(SELECT 1 FROM public_clients p WHERE p.client=c.id AND p.platform=?)
-  AND EXISTS(SELECT 1 FROM roles WHERE user_id=auth_codes.user_id AND role IN ('tester','moderator','admin'))`;
+  AND EXISTS(SELECT 1 FROM roles WHERE user_id=auth_codes.user_id AND role IN (${CONNECT_ROLES}))`;
 const INTROSPECTION_LIMIT = 600;
 const INTROSPECTION_WINDOW = 60;
 
@@ -35,7 +35,7 @@ export class OidcStore extends PrimaryStore {
       JOIN public_clients p ON p.client=s.client
       JOIN oauth_clients c ON c.id=p.client AND c.kind='binding' AND c.secret_hash IS NULL
       JOIN users u ON u.id=s.user_id AND u.status='active'
-      JOIN roles r ON r.user_id=u.id AND r.role IN ('tester','moderator','admin')
+      JOIN roles r ON r.user_id=u.id AND r.role IN (${CONNECT_ROLES})
       WHERE s.id=? AND (s.revoked_at IS NULL OR s.revoke_reason='evicted')`,sid).first();
     return row ? 'active' : 'revoked';
   }
