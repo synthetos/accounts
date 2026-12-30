@@ -44,9 +44,13 @@ test('two lost answers retain the first deadline and retire each unused successo
   assert.equal(row.abs_expires_at,at+90*day);
   const retired = f.db.prepare('SELECT token_hash FROM refresh_retired').all().map(r=>r.token_hash);
   assert.deepEqual(retired.sort(),[first,b,c].map(sha).sort());
+  const retirements = f.db.prepare('SELECT retired_at FROM refresh_retired ORDER BY retired_at').all();
+  assert.deepEqual(retirements.map(r=>r.retired_at),[at,at+30,at+59]);
   f.now+=2;
   assert.deepEqual(await (await renew()).json(),{error:'invalid_grant'});
   assert.equal(read().revoke_reason,'refresh_reuse');
+  assert.equal(read().token_hash,sha(d));
+  assert.equal(f.db.prepare('SELECT count(*) n FROM refresh_retired').get().n,3);
   assert.equal(f.db.prepare("SELECT count(*) n FROM security_audit WHERE event='session.refresh_reuse'").get().n,1);
 });
 
@@ -78,6 +82,21 @@ test('old hashes after seven days are refused without revocation and pruning is 
   for (let i=0;i<110;i++) insert.run(sha('retired'+i),read().id,1);
   await rotate(b);
   assert.equal(f.db.prepare('SELECT count(*) n FROM refresh_retired WHERE retired_at=1').get().n,10);
+});
+
+test('a full window still accepts grace, counts it and revokes reuse at the original deadline',async t=>{
+  const {f,read,renew,rotate,first} = await start(t);
+  const at = f.now;
+  for(let i=0;i<10;i++) await rotate();
+  f.now+=59;
+  const newest = await rotate();
+  assert.equal(read().rotated_at,at);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM refresh_retired').get().n,11);
+  assert.equal((await renew(newest)).status,429);
+  f.now++;
+  assert.deepEqual(await (await renew(first)).json(),{error:'invalid_grant'});
+  assert.equal(read().revoke_reason,'refresh_reuse');
+  assert.equal(read().token_hash,sha(newest));
 });
 
 test('all ten attempts including grace count and rate limiting never revokes',async t=>{

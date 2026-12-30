@@ -40,17 +40,17 @@ export class PhoneRenewals extends PrimaryStore {
     return this.q(`UPDATE sessions SET token_hash=?, last_seen_at=?, idle_expires_at=MIN(abs_expires_at,?),
       prev_token_hash=CASE WHEN token_hash=? THEN token_hash ELSE prev_token_hash END,
       rotated_at=CASE WHEN token_hash=? THEN ? ELSE rotated_at END, successor_used=0
-      WHERE (token_hash=? OR (prev_token_hash=? AND successor_used=0 AND rotated_at>?))
-        AND ${ACTIVE} AND ${COUNT}<?`,
-    next,now,now+PENDANT_IDLE,hash,hash,now,hash,hash,now-GRACE,client,now,now,now,now-WINDOW,LIMIT);
+      WHERE ((token_hash=? AND ${COUNT}<?) OR (prev_token_hash=? AND successor_used=0 AND rotated_at>?))
+        AND ${ACTIVE}`,
+    next,now,now+PENDANT_IDLE,hash,hash,now,hash,now-WINDOW,LIMIT,hash,now-GRACE,client,now,now,now);
   }
 
   private reuse({hash,next,client,now}:Rotation, audit:string) {
     return this.q(`INSERT INTO security_audit(id,user_id,at,session_id,client,event)
       SELECT ?,user_id,?,id,client,'session.refresh_reuse' FROM sessions
       WHERE id=(SELECT session_id FROM refresh_retired WHERE token_hash=? AND retired_at>?)
-        AND token_hash<>? AND ${ACTIVE} AND ${COUNT}<?`,
-    audit,now,hash,now-WEEK,next,client,now,now,now,now-WINDOW,LIMIT);
+        AND token_hash<>? AND ${ACTIVE}`,
+    audit,now,hash,now-WEEK,next,client,now,now,now);
   }
 
   async renew(client:string, presented:string, now:number) {
@@ -59,6 +59,8 @@ export class PhoneRenewals extends PrimaryStore {
     const next = await hashToken(refresh);
     const input = {client,hash,next,now};
     const audit = 'aud_'+randomToken();
+    // Only a current hash is budgeted. A successful grace rotation writes
+    // next, excluding it from reuse. Every other retired hash revokes before 429.
     const [changed] = await this.db.batch([
       this.rotate(input),
       this.reuse(input,audit),
@@ -69,8 +71,8 @@ export class PhoneRenewals extends PrimaryStore {
         AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=?)`,now-WEEK,next),
     ]);
     if (!changed?.meta.changes) {
-      const spent = await this.q(`SELECT 1 FROM sessions WHERE ${MATCH} AND ${ACTIVE} AND ${COUNT}>=?`,
-        hash,hash,now-WEEK,client,now,now,now,now-WINDOW,LIMIT).first();
+      const spent = await this.q(`SELECT 1 FROM sessions WHERE token_hash=? AND ${ACTIVE} AND ${COUNT}>=?`,
+        hash,client,now,now,now,now-WINDOW,LIMIT).first();
       check(!spent,429,'rate_limited');
       check(false,400,'invalid_grant');
     }

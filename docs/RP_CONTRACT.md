@@ -209,7 +209,11 @@ update. For 60 seconds after retirement, a token can be reused if no later token
 has been used. Each retry retires the newest unused token. Other reuse of a known
 retired token revokes the session (`refresh_reuse`). Retired hashes are kept for
 7 days and pruned 100 at a time on rotation. Each session allows 10 renewals per
-10 minutes. Code exchange sets the idle and absolute limits. Renewal never moves
+10 minutes. Only a current token can receive 429 from this session limit.
+Grace uses count toward the limit and remain available throughout the original
+grace window. Reuse outside grace revokes even at the limit. The app serializes
+renewal across sockets, isolates and processes and retries a lost answer once
+with the same token. Code exchange sets the idle and absolute limits. Renewal never moves
 the absolute limit. An account holds at most 8 live public sessions. A ninth
 sign-in evicts the least recently used in the same batch. Failed public requests
 count against a per-address limit.

@@ -28,6 +28,26 @@ async function checkRestoredGrace(t,source,client,token) {
   assert.equal(retired?.retired_at,30);
 }
 
+async function checkFullBudget(db,user,client) {
+  const first = randomToken();
+  await db.prepare(`INSERT INTO sessions(token_hash,id,user_id,client,created_at,last_seen_at,idle_expires_at,abs_expires_at,auth_at)
+    VALUES(?,'budget',?,?,1,1,4000,5000,1)`).bind(await hashToken(first),user,client).run();
+  const sessions = new PhoneRenewals(db);
+  let current = first;
+  for(let i=0;i<9;i++) current = (await sessions.renew(client,current,10+i*60)).refresh;
+  for(let i=0;i<20;i++) {
+    const now = 550+i*60;
+    if (!i) current = (await sessions.renew(client,current,now)).refresh;
+    else await assert.rejects(sessions.renew(client,current,now),/invalid_grant/);
+    await assert.rejects(sessions.renew(client,first,now),/invalid_grant/);
+    const row = await db.prepare("SELECT * FROM sessions WHERE id='budget'").first();
+    assert.equal(row.revoke_reason,'refresh_reuse');
+    assert.equal(row.revoked_at,550);
+    assert.equal(row.token_hash,await hashToken(current));
+  }
+  assert.equal((await db.prepare("SELECT count(*) n FROM security_audit WHERE session_id='budget' AND event='session.refresh_reuse'").first()).n,1);
+}
+
 test('local D1 serializes concurrent phone renewals and records the replaced hashes',async t=>{
   const {mf,unstable_splitSqlQuery} = await workerRuntime();
   t.after(()=>mf.dispose());
@@ -56,4 +76,5 @@ test('local D1 serializes concurrent phone renewals and records the replaced has
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM refresh_retired').first()).n,2);
   assert.equal((await db.prepare("SELECT token_hash FROM sessions WHERE id='phone'").first()).token_hash,row.token_hash);
   assert.equal((await db.prepare("SELECT revoke_reason FROM sessions WHERE id='phone'").first()).revoke_reason,'refresh_reuse');
+  await checkFullBudget(db,user,client);
 });
