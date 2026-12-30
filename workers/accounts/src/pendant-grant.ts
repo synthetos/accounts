@@ -1,9 +1,9 @@
-import { hashToken, pkceChallenge, randomToken, signIdToken } from '../../../packages/auth-core/src/index.ts';
+import { AuthError, hashToken, pkceChallenge, randomToken, signIdToken } from '../../../packages/auth-core/src/index.ts';
 import type { Env } from './app.ts';
 import type { Guards } from './middleware/guards.ts';
 import type { Identity, OidcStore } from './oidc-store.ts';
 import { ACCESS_SECONDS, pendantConfig, signAccessToken } from './pendant-access.ts';
-import { check, single } from './security.ts';
+import { check, HttpError, single } from './security.ts';
 import { signing } from './signing.ts';
 import { PhoneRenewals } from './pendant-renew.ts';
 
@@ -23,7 +23,23 @@ async function phoneClient(ctx:Context, body:URLSearchParams) {
   return {id,platform:client.platform,sessions:new PhoneRenewals(ctx.env.IDENTITY)};
 }
 
-export async function phoneRevoke(request:Request, ctx:Context, guards:Guards) {
+export async function phoneRequest(request:Request, ctx:Context, guards:Guards) {
+  const charge = await guards.rate.phone();
+  try {
+    if (new URL(request.url).pathname === '/revoke') {
+      if (!await phoneRevoke(request,ctx,guards)) await charge();
+      return new Response(null,{status:200});
+    }
+    return await phoneGrant(request,ctx,guards);
+  } catch (error) {
+    if (error instanceof AuthError || (error instanceof HttpError && error.status<500 && error.status!==429)) {
+      await charge();
+    }
+    throw error;
+  }
+}
+
+async function phoneRevoke(request:Request, ctx:Context, guards:Guards) {
   check(!request.headers.has('Authorization'),401,'invalid_client');
   check(!request.headers.has('Origin'));
   check(request.headers.get('Content-Type')?.split(';')[0]?.trim() === 'application/x-www-form-urlencoded');
@@ -31,8 +47,7 @@ export async function phoneRevoke(request:Request, ctx:Context, guards:Guards) {
   for (const name of body.keys()) check(['client_id','token','token_type_hint'].includes(name) && body.getAll(name).length === 1);
   const token = single(body,'token');
   const {id,sessions} = await phoneClient(ctx,body);
-  await sessions.revoke(id,token,ctx.now);
-  return new Response(null,{status:200});
+  return sessions.revoke(id,token,ctx.now);
 }
 
 async function renew(ctx:Context, body:URLSearchParams) {
@@ -44,7 +59,7 @@ async function renew(ctx:Context, body:URLSearchParams) {
     refresh_token:result.refresh,scope:'openid run.pendant'},{headers:{Pragma:'no-cache'}});
 }
 
-export async function phoneGrant(request:Request, ctx:Context, guards:Guards) {
+async function phoneGrant(request:Request, ctx:Context, guards:Guards) {
   check(!request.headers.has('Origin'));
   check(request.headers.get('Content-Type')?.split(';')[0]?.trim() === 'application/x-www-form-urlencoded');
   const body = new URLSearchParams(await guards.body('protocol'));

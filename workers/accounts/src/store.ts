@@ -32,6 +32,22 @@ export class Store {
     this.db = database.withSession('first-primary'); this.allowedIds = allowedIds; this.openSignup = openSignup;
   }
   private statement(sql: string, ...values: Binding[]): Statement { return this.db.prepare(sql).bind(...values); }
+  async checkPhoneLimit(bucket:string, now:number) {
+    const spent = await this.statement(`SELECT 1 FROM login_rate_limits
+      WHERE bucket_hash=? AND window_start>? AND attempts>=120`,bucket,now-600).first();
+    check(!spent,429,'rate_limited');
+  }
+  async chargePhoneFailure(bucket:string, now:number) {
+    await this.db.batch([
+      this.statement(`DELETE FROM login_rate_limits WHERE bucket_hash IN (
+        SELECT bucket_hash FROM login_rate_limits WHERE window_start<=? ORDER BY window_start LIMIT 100)`,now-600),
+      this.statement(`INSERT INTO login_rate_limits(bucket_hash,window_start,attempts) VALUES (?,?,1)
+        ON CONFLICT(bucket_hash) DO UPDATE SET
+          attempts=CASE WHEN window_start<=? THEN 1 ELSE MIN(120,attempts+1) END,
+          window_start=CASE WHEN window_start<=? THEN excluded.window_start ELSE window_start END`,
+      bucket,now,now-600,now-600),
+    ]);
+  }
   async rateLimit(bucket: string, now: number): Promise<void> {
     // Bound maintenance work per attempt; the time index makes this independent of active rows.
     await this.statement(`DELETE FROM login_rate_limits WHERE bucket_hash IN (
