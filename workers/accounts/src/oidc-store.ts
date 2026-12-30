@@ -28,6 +28,18 @@ const INTROSPECTION_WINDOW = 60;
 
 /** Each instance starts with a primary read; no identity or session cache survives requests. */
 export class OidcStore extends PrimaryStore {
+  // Expiry and eviction prevent renewal but do not interrupt an existing link.
+  async pendantSessionActive(sid:string):Promise<'active'|'revoked'> {
+    if (typeof sid !== 'string' || !sid || sid.length > 128) return 'revoked';
+    const row = await this.q(`SELECT s.id FROM sessions s
+      JOIN public_clients p ON p.client=s.client
+      JOIN oauth_clients c ON c.id=p.client AND c.kind='binding' AND c.secret_hash IS NULL
+      JOIN users u ON u.id=s.user_id AND u.status='active'
+      JOIN roles r ON r.user_id=u.id AND r.role IN ('tester','moderator','admin')
+      WHERE s.id=? AND (s.revoked_at IS NULL OR s.revoke_reason='evicted')`,sid).first();
+    return row ? 'active' : 'revoked';
+  }
+
   async publicClient(id: string, redirectUri: string) {
     const row = await this.q(`SELECT c.id,c.kind,c.secret_hash,c.redirect_uris_json,p.platform
       FROM oauth_clients c JOIN public_clients p ON p.client=c.id WHERE c.id=?`, id)

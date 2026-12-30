@@ -5,6 +5,7 @@ import { runRpc, type RunRpc } from './rpc.ts';
 
 // Do not add a generic client argument or export a factory as an entrypoint.
 export class RunEntrypoint extends WorkerEntrypoint<Env> implements RunRpc {
+  pendantSessionActive(sid:string) { return runRpc(this.env).pendantSessionActive(sid); }
   signingKeys() { return runRpc(this.env).signingKeys(); }
   exchangeCode(code: string, verifier: string, context: ExchangeContext) { return runRpc(this.env).exchangeCode(code, verifier, context); }
   validateSession(token: string) { return runRpc(this.env).validateSession(token); }
