@@ -4,6 +4,29 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { workerRuntime } from './support/worker-runtime.mjs';
 import { PhoneRenewals } from '../workers/accounts/src/pendant-renew.ts';
 import { hashToken, randomToken } from '../packages/auth-core/src/index.ts';
+import { dumpDatabase } from '../workers/backup/src/dump.ts';
+import { splitSql } from '../workers/backup/src/sql.ts';
+import { restoreStatement } from '../workers/backup/src/statement.ts';
+
+async function checkRestoredGrace(t,source,client,token) {
+  const dump = await dumpDatabase(source);
+  const {mf} = await workerRuntime();
+  t.after(()=>mf.dispose());
+  const db = await mf.getD1Database('IDENTITY','accounts');
+  await db.batch(splitSql(dump.sql).map(sql=>restoreStatement(db,sql)));
+  const read = () => db.prepare("SELECT * FROM sessions WHERE id='phone'").first();
+  const before = await read();
+  await db.prepare("UPDATE sessions SET last_seen_at=11 WHERE id='phone'").run();
+  assert.equal((await db.prepare('SELECT count(*) n FROM refresh_retired').first()).n,2);
+  const result = await new PhoneRenewals(db).renew(client,token,30);
+  const after = await read();
+  assert.equal(after.token_hash,await hashToken(result.refresh));
+  assert.equal(after.prev_token_hash,await hashToken(token));
+  assert.equal(after.rotated_at,10);
+  const retired = await db.prepare('SELECT retired_at FROM refresh_retired WHERE token_hash=?')
+    .bind(before.token_hash).first();
+  assert.equal(retired?.retired_at,30);
+}
 
 test('local D1 serializes concurrent phone renewals and records the replaced hashes',async t=>{
   const {mf,unstable_splitSqlQuery} = await workerRuntime();
@@ -28,6 +51,9 @@ test('local D1 serializes concurrent phone renewals and records the replaced has
   assert.equal(row.prev_token_hash,await hashToken(token));
   assert.ok((await Promise.all(pair.map(r=>hashToken(r.refresh)))).includes(row.token_hash));
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM refresh_retired').first()).n,2);
+  await checkRestoredGrace(t,db,client,token);
   await assert.rejects(rotate(71),/invalid_grant/);
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM refresh_retired').first()).n,2);
+  assert.equal((await db.prepare("SELECT token_hash FROM sessions WHERE id='phone'").first()).token_hash,row.token_hash);
   assert.equal((await db.prepare("SELECT revoke_reason FROM sessions WHERE id='phone'").first()).revoke_reason,'refresh_reuse');
 });
