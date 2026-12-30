@@ -22,17 +22,25 @@ const INTROSPECTION_WINDOW = 60;
 
 /** Each instance starts with a primary read; no identity or session cache survives requests. */
 export class OidcStore extends PrimaryStore {
-  async publicClient(id: string) {
+  async publicClient(id: string, redirectUri?: string) {
     const row = await this.q(`SELECT c.id,c.kind,c.secret_hash,c.redirect_uris_json,p.platform
       FROM oauth_clients c JOIN public_clients p ON p.client=c.id WHERE c.id=?`, id)
       .first<Client & { platform: 'android' | 'ios' }>();
     if (!row || row.id !== id || id === 'run' || id === 'accounts') return null;
     if (row.kind !== 'binding' || row.secret_hash !== null) return null;
+    const callbacks: unknown = JSON.parse(row.redirect_uris_json);
+    if (!Array.isArray(callbacks) || callbacks.length !== 1) return null;
+    const [callback] = callbacks;
+    if (!validCallback(callback)) return null;
+    // Compare the exact registered spelling, including path and query.
+    // Parsing is only for checking HTTPS and excluding credentials and fragments.
+    if (redirectUri !== undefined && callback !== redirectUri) return null;
     return row;
   }
 
   client(id: string): Promise<Client | null> {
-    return this.q('SELECT id,kind,redirect_uris_json,secret_hash FROM oauth_clients WHERE id=?', id).first<Client>();
+    return this.q(`SELECT id,kind,redirect_uris_json,secret_hash FROM oauth_clients WHERE id=?
+      AND NOT EXISTS (SELECT 1 FROM public_clients WHERE client=oauth_clients.id)`, id).first<Client>();
   }
   async limitIntrospection(client: string, now: number): Promise<void> {
     const row = await this.q(`INSERT INTO introspection_rate_limits(client,window_start,attempts) VALUES (?,?,1)
@@ -142,10 +150,16 @@ export class OidcStore extends PrimaryStore {
       audit, now, hash, client, now, now, now, now - 600, now),
       this.q(`UPDATE users SET status='deleting',deletion_requested_at=? WHERE id=(SELECT user_id FROM security_audit WHERE id=?)`, now, audit),
       this.q(`INSERT INTO deletion_jobs(user_id,product,next_at) SELECT a.user_id,c.id,? FROM security_audit a CROSS JOIN oauth_clients c
-        WHERE a.id=? AND c.id<>'accounts' ON CONFLICT(user_id,product) DO NOTHING`, now, audit),
+        WHERE a.id=? AND (c.kind='confidential' OR c.id='run') ON CONFLICT(user_id,product) DO NOTHING`, now, audit),
       this.q(`UPDATE sessions SET revoked_at=?,revoke_reason='account_deletion' WHERE revoked_at IS NULL
         AND user_id=(SELECT user_id FROM security_audit WHERE id=?)`, now, audit),
     ]);
     check(results[0]?.meta.changes === 1, 403, 'step_up_required');
   }
+}
+
+function validCallback(value: unknown): value is string {
+  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return url.protocol === 'https:' && !url.username && !url.password && !url.hash;
 }

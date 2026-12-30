@@ -9,7 +9,7 @@ function seeded(t) {
   t.after(() => db.close());
   db.exec(`INSERT OR IGNORE INTO oauth_clients(id,name,kind,redirect_uris_json,secret_hash) VALUES
     ('run','Run','binding','[]',NULL),('web','Web','confidential','[]',hex(zeroblob(32))),
-    ('phone','Phone','binding','[]',NULL),('other','Other','binding','[]',NULL)`);
+    ('phone','Phone','binding','["https://run.example.test/ios"]',NULL),('other','Other','binding','[]',NULL)`);
   return db;
 }
 
@@ -88,7 +88,7 @@ test('only a registered public binding is returned by the primary lookup', async
 });
 
 test('the worker independently checks the binding even if storage returns an inconsistent row', async () => {
-  const base = {id:'phone',kind:'binding',secret_hash:null,platform:'android',redirect_uris_json:'[]'};
+  const base = {id:'phone',kind:'binding',secret_hash:null,platform:'android',redirect_uris_json:'["https://run.example.test/android"]'};
   for (const patch of [{kind:'confidential'},{secret_hash:'invalid'},{id:'run'},{id:'accounts'}]) {
     const row = {...base,...patch};
     const store = new OidcStore({withSession:()=>({prepare:()=>({bind:()=>({first:async()=>row})})})});
