@@ -23,16 +23,19 @@ export async function signing(env: Env): Promise<{ privateKey: CryptoKey; kid: s
   check(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, publicKey,
     await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privateKey, proof), proof), 503, 'service_unavailable');
   const keys = [current];
-  if (env.ID_TOKEN_PREVIOUS_JWKS) {
-    const previous: unknown = JSON.parse(env.ID_TOKEN_PREVIOUS_JWKS);
-    check(Array.isArray(previous) && previous.length <= 4, 503, 'service_unavailable');
-    for (const entry of previous as (JsonWebKey & { kid?: string })[]) {
-      check(entry && entry.d === undefined, 503, 'service_unavailable');
-      const published = await publicJwk(entry);
-      check((entry.kid === undefined || entry.kid === published.kid) && !keys.some((k) => k.kid === published.kid), 503, 'service_unavailable');
-      await crypto.subtle.importKey('jwk', published, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-      keys.push(published);
-    }
-  }
+  if (env.ID_TOKEN_PREVIOUS_JWKS) await publish(keys,env.ID_TOKEN_PREVIOUS_JWKS,4);
+  if (env.ID_TOKEN_NEXT_JWKS !== undefined) await publish(keys,env.ID_TOKEN_NEXT_JWKS,1);
   return { privateKey, kid: current.kid, keys };
+}
+
+async function publish(keys:PublicKey[], raw:string, limit:number) {
+  const entries: unknown = JSON.parse(raw);
+  check(Array.isArray(entries) && entries.length <= limit, 503, 'service_unavailable');
+  for (const entry of entries as (JsonWebKey & { kid?: string })[]) {
+    check(entry && entry.d === undefined, 503, 'service_unavailable');
+    const published = await publicJwk(entry);
+    check((entry.kid === undefined || entry.kid === published.kid) && !keys.some((k) => k.kid === published.kid), 503, 'service_unavailable');
+    await crypto.subtle.importKey('jwk', published, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    keys.push(published);
+  }
 }

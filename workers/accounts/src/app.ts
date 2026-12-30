@@ -26,6 +26,7 @@ import { oidc } from './oidc.ts';
 export interface Env {
   ID_TOKEN_PRIVATE_JWK?: string;
   ID_TOKEN_PREVIOUS_JWKS?: string;
+  ID_TOKEN_NEXT_JWKS?: string;
   AUTH_ENABLED?: string;
   GITHUB_ALLOWED_IDS?: string;
   OPEN_SIGNUP?: string;
