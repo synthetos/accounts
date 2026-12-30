@@ -201,7 +201,7 @@ records the event. A mismatch leaves the session untouched.
 Access tokens are ES256 JWTs with `typ=at+jwt` and exactly the claims `iss`, `aud`,
 `sub`, `client_id`, `scope=run.pendant`, `sid`, `jti`, `iat` and `exp = iat + 300`
 in integer seconds. They use the ID-token key set. Publish the next key through
-`ID_TOKEN_NEXT_JWKS` at least 30 minutes before it signs. Keep a retired key
+`ID_TOKEN_NEXT_JWKS` at least 3 hours before it signs. Keep a retired key
 published for at least 10 minutes.
 
 The refresh token is the session bearer. Each renewal rotates it in one conditional
@@ -250,8 +250,12 @@ changes its identifier. Optional JWK metadata does not affect it.
 `ID_TOKEN_NEXT_JWKS` holds a JSON array of at most one upcoming public EC key.
 `ID_TOKEN_PREVIOUS_JWKS` holds up to four retired public EC keys in a JSON array.
 An empty string or an unset variable means no keys in that slot. Publish NEXT
-at least 30 minutes before switching. Only the current private key signs.
+at least 3 hours before switching. Only the current private key signs.
 Verifiers accept current, previous and next alike.
+Run refreshes the staging pendant cache hourly. Emergency removal can take up
+to an hour to reach Run, longer if a refresh fails. There is no manual refresh.
+Deploy fills only an empty cache. Unknown key ids can trigger one background
+refresh per minute. Production refresh starts with production pendant enablement.
 Every published key must have a distinct thumbprint across all three slots.
 An optional supplied `kid` must match the
 derived thumbprint; private keys and duplicate thumbprints are refused. `/jwks` publishes only public allowlisted coordinates and
