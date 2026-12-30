@@ -26,7 +26,7 @@ test('Form recovery never reuses another action’s error or the wrong status', 
     ['/account/delete', 403, 'step_up_required'], ['/elsewhere', 403, 'csrf_denied'],
   ]) {
     const req = new Request(origin + path, { method: 'POST', headers: { Accept: 'text/html' } });
-    assert.equal(formProblem(req, path, status, reason), null);
+    assert.equal(formProblem(req, status, reason), null);
   }
 });
 

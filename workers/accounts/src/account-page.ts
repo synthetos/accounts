@@ -10,9 +10,10 @@ function formPage(node: JSXNode): AccountResponse {
   return { status: 200, html: true, form: true, body };
 }
 
-export function accountMessage(message: string, login = false): string {
+/** run: Run's fixed home (run-home.ts), offered beside "Sign in again" so a restart never strands someone here. */
+export function accountMessage(message: string, login = false, run: string | null = null): string {
   const link = login ? jsx('a', { href: '/login' }, 'Sign in again') : jsx('a', { href: '/account' }, 'Your account');
-  return String(jsx('p', null, message, ' ', link, '.'));
+  return String(jsx('p', null, message, ' ', link, '.', login && run && [' ', jsx('a', { href: run }, 'Open Run'), '.']));
 }
 
 export function continueToGitHub(purpose: 'step_up' | 'link', destination: string): string {
@@ -117,7 +118,10 @@ async function settings(identities: JSXNode[], fresh: boolean, form: Form) {
     '\n    ');
 }
 
-export async function accountPage(dashboard: Dashboard & { roleChanged: boolean }, now: number, session: AccountSession, formKey: CryptoKey): Promise<AccountResponse> {
+/** dashboard.run: Run's fixed home (run-home.ts), or null when this environment has none. */
+export async function accountPage(dashboard: Dashboard & { roleChanged: boolean; run?: string | null }, now: number, session: AccountSession,
+  formKey: CryptoKey): Promise<AccountResponse> {
+  const run = dashboard.run ?? null;
   const fresh = dashboard.step_up_at !== null && dashboard.step_up_at > now - 600 && dashboard.step_up_at <= now;
   const form = accountForm(session.id, now, formKey);
   const identities = await Promise.all(dashboard.identities.map(async identity =>
@@ -127,9 +131,10 @@ export async function accountPage(dashboard: Dashboard & { roleChanged: boolean 
       }))));
   const sessions = await Promise.all(dashboard.sessions.map(entry => sessionRow(entry, session.id, form)));
   const admin = session.role === 'admin' || session.role === 'moderator';
+  const people = jsx('a', { href: '/admin/people' }, 'People & access');
   return formPage(jsx('div', { class: 'dashboard' }, '\n    ',
     jsx('div', { class: 'profile' }, jsx('span', null, 'Signed in as ', jsx('strong', null, dashboard.name)),
-      admin && jsx('a', { href: '/admin/people' }, 'People & access')), '\n    ',
+      run ? jsx('span', { class: 'profile-links' }, admin && people, jsx('a', { href: run }, 'Open Run')) : admin && people), '\n    ',
     dashboard.roleChanged && jsx('p', { role: 'status' }, 'Your role is now ', session.role, '.'),
     sessionPanel(sessions), '\n    ', await settings(identities, fresh, form)));
 }

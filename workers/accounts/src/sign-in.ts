@@ -110,7 +110,7 @@ export async function signInRoutes(request: Request, store: Store, forms: Sessio
     if (!(error instanceof HttpError) || error.status !== 403 || !request.headers.get('Accept')?.includes('text/html')) throw error;
     const path = returnPath(destination, origin);
     const resume = await continuation(request, path, store, now) ? path : '';
-    const html = signInProblem(url.pathname, error.status, error instanceof AccessRemoved ? 'access_removed' : error.message, resume);
+    const html = signInProblem(url.pathname, error.status, error instanceof AccessRemoved ? 'access_removed' : error.message, { resume });
     if (!html) throw error;
     return response(html, 403, { 'Set-Cookie': clearHostCookie(name, 'Lax') }, { html: true });
   }

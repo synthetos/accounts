@@ -34,9 +34,10 @@ function peopleProblem(status: number, reason: string, query: string) {
   return null;
 }
 
-// Only fixed, same-origin GET links. Never replay a mutation or echo form values.
-export function formProblem(request: Request, path: string, status: number, reason: string): Response | null {
+// Only fixed GET links: same-origin, or Run's fixed home (run). Never replay a mutation or echo form values.
+export function formProblem(request: Request, status: number, reason: string, run: string | null = null): Response | null {
   if (request.method !== 'POST' || !browser(request)) return null;
+  const { pathname: path } = new URL(request.url);
   if (['/admin/people/add', '/admin/people/change'].includes(path)) {
     const query = peopleReturnQuery(request);
     if (status === 403 && reason === 'csrf_denied') {
@@ -44,16 +45,16 @@ export function formProblem(request: Request, path: string, status: number, reas
     }
     return peopleProblem(status, reason, query);
   }
-  return status === 403 ? refusedForm(path, reason) : null;
+  return status === 403 ? refusedForm(path, reason, run) : null;
 }
 
-function refusedForm(path: string, reason: string) {
+function refusedForm(path: string, reason: string, run: string | null) {
   const status = 403;
   if (path === '/account/sessions/revoke' && reason === 'action_refused') {
     return problem(status, 'Session unavailable', 'Check your active sessions.', 'account');
   }
   if (path === '/login' && (reason === 'csrf_denied' || reason === 'request_refused')) {
-    return problem(status, 'Sign-in did not start', 'This form may have expired. If you started in Run, try again there.', 'login');
+    return problem(status, 'Sign-in did not start', 'This form may have expired. If you started in Run, try again there.', 'login', run);
   }
   if (reason === 'step_up_required' && (path === '/account/identities/link' || path === '/account/identities/unlink')) {
     return problem(status, 'Verify your identity again', 'Open Linked accounts and choose Verify with GitHub. Then try again.', 'settings');
@@ -70,7 +71,7 @@ function browserPath(path: string) {
 }
 
 // Keep protocol routes and non-HTML responses on their existing error contracts.
-export function browserFallback(request: Request, status: number, reason: string): Response | null {
+export function browserFallback(request: Request, status: number, reason: string, run: string | null = null): Response | null {
   if (!browser(request)) return null;
   const { pathname } = new URL(request.url);
   if (!browserPath(pathname)) return null;
@@ -78,11 +79,11 @@ export function browserFallback(request: Request, status: number, reason: string
     case 'try_again_later': {
       if (status !== 429 || request.method !== 'POST') return null;
       const back = pathname === '/login' ? 'login' : pathname === '/admin/people/add' ? 'people' : 'account';
-      return problem(status, 'Too many attempts', 'Wait 10 minutes. Then try again.', back);
+      return problem(status, 'Too many attempts', 'Wait 10 minutes. Then try again.', back, run);
     }
     case 'disabled': return problem(status, 'Sign-in is turned off.');
     case 'request_refused': return problem(status, 'We couldn’t complete this request.', undefined, 'account');
-    case 'sign_in_unavailable': return problem(status, 'Sign-in is unavailable.', 'Try again later.', 'login');
+    case 'sign_in_unavailable': return problem(status, 'Sign-in is unavailable.', 'Try again later.', 'login', run);
     case 'service_unavailable': return problem(status, 'Accounts is unavailable.', 'Try again later.', 'account');
     default: return null;
   }

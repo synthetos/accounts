@@ -13,7 +13,7 @@ test('browser recovery pages retain their exact pre-migration HTML and omit priv
     await missingPage(request('/missing?token=private-input')).text(),
     signInProblem('/authorize/resume/private-input', 400, 'request_refused'),
     signInProblem('/admin/people', 403, 'Access denied.'),
-    await formProblem(request('/login', 'POST'), '/login', 403, 'csrf_denied').text(),
+    await formProblem(request('/login', 'POST'), 403, 'csrf_denied').text(),
     await browserFallback(request('/admin/people/add', 'POST'), 429, 'try_again_later').text(),
   ];
   for (const body of html) {
