@@ -35,6 +35,24 @@ for (const reason of ['user_revoked','provider_revoked','identity_unlinked']) {
   });
 }
 
+test('expired and replaced phones have distinct labels until absolute expiry',async t=>{
+  const {f,row}=await evicted(t);
+  const page=async()=> (await f.call('/',{headers:{Cookie:f.accountCookie}})).text();
+  const phones=f.db.prepare("SELECT id FROM sessions WHERE client='run-pendant-android' AND revoked_at IS NULL").all();
+  const expired=phones[0].id;
+  const update=f.db.prepare('UPDATE sessions SET idle_expires_at=?,abs_expires_at=? WHERE id=?');
+  for(const id of [expired,row.id]) update.run(f.now,f.now+1,id);
+  const rows=(await page()).split('</tr>');
+  const session=id=>rows.find(section=>section.includes(id));
+  assert.match(session(expired),/>Expired</);
+  assert.match(session(row.id),/>Replaced</);
+  assert.doesNotMatch(session(phones[1].id),/>(Expired|Replaced)</);
+  f.now++;
+  const html=await page();
+  assert.ok(html.includes(phones[1].id));
+  for(const id of [expired,row.id]) assert.ok(!html.includes(id));
+});
+
 test('an expired phone can still be signed out while its link is eligible',async t=>{
   const f = await phoneFixture(t);
   await f.grant(await f.phone());
