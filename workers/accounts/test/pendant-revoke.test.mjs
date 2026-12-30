@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { phoneFixture, claims } from './pendant-flow.mjs';
 import { randomToken } from '../../../packages/auth-core/src/index.ts';
+import { PhoneRenewals } from '../src/pendant-renew.ts';
 
 const id = 'run-pendant-ios';
 
@@ -31,6 +32,33 @@ test('revoke returns the same empty answer for other clients, unknown, current a
   }
   assert.equal(f.db.prepare("SELECT COUNT(*) n FROM security_audit WHERE event='session.revoked'").get().n,1);
   assert.equal(f.db.prepare("SELECT revoked_at FROM sessions WHERE client='accounts'").get().revoked_at,null);
+});
+
+test('both matching and unknown tokens use one batch and only a miss charges the address',async t=>{
+  const {f,revoke} = await fixture(t);
+  const db = f.env.IDENTITY.withSession('first-primary');
+  const batches = t.mock.method(db,'batch');
+  for(const patch of [{token:randomToken()},{}]) {
+    batches.mock.resetCalls();
+    assert.equal((await revoke(patch)).status,200);
+    assert.equal(batches.mock.callCount(),1);
+    assert.equal(f.db.prepare('SELECT attempts FROM login_rate_limits').get().attempts,1);
+  }
+});
+
+test('a token retired for seven days no longer revokes its successor',async t=>{
+  const {f,initial,row,revoke} = await fixture(t);
+  assert.equal((await f.post({client_id:id,grant_type:'refresh_token',refresh_token:initial.refresh_token})).status,200);
+  f.now+=7*86400;
+  assert.equal((await revoke()).status,200);
+  assert.equal(row().revoked_at,null);
+});
+
+test('revocation rechecks registration in the batch after a client is removed',async t=>{
+  const {f,initial,row} = await fixture(t);
+  f.db.prepare('DELETE FROM public_clients WHERE client=?').run(id);
+  await new PhoneRenewals(f.env.IDENTITY).revoke(id,initial.refresh_token,f.now,'0'.repeat(64));
+  assert.equal(row().revoked_at,null);
 });
 
 test('a retired token can revoke its successor',async t=>{

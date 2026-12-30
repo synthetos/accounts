@@ -24,10 +24,10 @@ async function phoneClient(ctx:Context, body:URLSearchParams) {
 }
 
 export async function phoneRequest(request:Request, ctx:Context, guards:Guards) {
-  const charge = await guards.rate.phone();
+  const {address,charge} = await guards.rate.phone();
   try {
     if (new URL(request.url).pathname === '/revoke') {
-      if (!await phoneRevoke(request,ctx,guards)) await charge();
+      await phoneRevoke(request,ctx,guards,address);
       return new Response(null,{status:200});
     }
     return await phoneGrant(request,ctx,guards);
@@ -39,7 +39,7 @@ export async function phoneRequest(request:Request, ctx:Context, guards:Guards) 
   }
 }
 
-async function phoneRevoke(request:Request, ctx:Context, guards:Guards) {
+async function phoneRevoke(request:Request, ctx:Context, guards:Guards,address:string) {
   check(!request.headers.has('Authorization'),401,'invalid_client');
   check(!request.headers.has('Origin'));
   check(request.headers.get('Content-Type')?.split(';')[0]?.trim() === 'application/x-www-form-urlencoded');
@@ -47,7 +47,7 @@ async function phoneRevoke(request:Request, ctx:Context, guards:Guards) {
   for (const name of body.keys()) check(['client_id','token','token_type_hint'].includes(name) && body.getAll(name).length === 1);
   const token = single(body,'token');
   const {id,sessions} = await phoneClient(ctx,body);
-  return sessions.revoke(id,token,ctx.now);
+  await sessions.revoke(id,token,ctx.now,address);
 }
 
 async function renew(ctx:Context, body:URLSearchParams) {

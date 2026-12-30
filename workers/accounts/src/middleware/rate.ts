@@ -18,7 +18,7 @@ export function rateLimits(request: Request, db: IdentityDatabase, { store, rate
     phone: async () => {
       const address = await bucket('token:' + ip());
       await store.checkPhoneLimit(address,now);
-      return () => store.chargePhoneFailure(address,now);
+      return {address,charge:() => store.chargePhoneFailure(address,now)};
     },
     authorize: async () => new Store(db).rateLimit(await bucket('authorize:' + ip()), now),
     management: async (id: string) => new Store(db).rateLimit(await bucket('management:' + id), now),

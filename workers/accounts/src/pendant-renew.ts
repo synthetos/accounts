@@ -3,6 +3,7 @@ import { PrimaryStore } from './primary-store.ts';
 import { check } from './security.ts';
 import { PENDANT_IDLE } from './oidc-store.ts';
 import { CONNECT_ROLES } from './roles.ts';
+import { phoneFailure } from './store.ts';
 
 const WEEK = 7 * 86400;
 const WINDOW = 600;
@@ -18,10 +19,10 @@ const MATCH = `(token_hash=? OR id=(SELECT session_id FROM refresh_retired WHERE
 type Rotation = { hash:string; next:string; client:string; now:number };
 
 export class PhoneRenewals extends PrimaryStore {
-  async revoke(client:string, token:string, now:number) {
+  async revoke(client:string, token:string, now:number, address:string) {
     const hash = await hashToken(token);
     const audit = 'aud_'+randomToken();
-    const [event] = await this.db.batch([
+    await this.db.batch([
       this.q(`INSERT INTO security_audit(id,user_id,at,session_id,client,event)
         SELECT ?,user_id,?,id,client,'session.revoked' FROM sessions
         WHERE ${MATCH} AND client=? AND (revoked_at IS NULL OR revoke_reason='evicted')
@@ -29,8 +30,8 @@ export class PhoneRenewals extends PrimaryStore {
       audit,now,hash,hash,now-WEEK,client),
       this.q(`UPDATE sessions SET revoked_at=?,revoke_reason='user_revoked'
         WHERE id=(SELECT session_id FROM security_audit WHERE id=?)`,now,audit),
+      ...phoneFailure(this.db,address,now,audit),
     ]);
-    return event?.meta.changes === 1;
   }
 
   private rotate({hash,next,client,now}:Rotation) {

@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import { randomToken } from '../../../packages/auth-core/src/index.ts';
 import { OidcStore } from '../src/oidc-store.ts';
 import { phoneFixture } from './pendant-flow.mjs';
+import { key, keyedHash } from '../src/security.ts';
+
+test('an unknown client 401 charges only the phone address bucket', async t=>{
+  const f = await phoneFixture(t);
+  const ip = '192.0.2.7';
+  const res = await f.post({client_id:'unknown',token:randomToken()},{'CF-Connecting-IP':ip},'/revoke');
+  assert.equal(res.status,401);
+  const bucket = await keyedHash('token:'+ip,await key(f.env.RATE_KEY,'HMAC'));
+  assert.deepEqual(f.db.prepare('SELECT bucket_hash,attempts FROM login_rate_limits').all()
+    .map(row=>[row.bucket_hash,row.attempts]),[[bucket,1]]);
+});
 
 test('the shared address budget charges refusals and blocks both paths before lookup',async t=>{
   const f = await phoneFixture(t);

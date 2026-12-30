@@ -24,6 +24,22 @@ export interface AccountSession {
 export const ACCOUNT_IDLE = 14 * 86400;
 export const ACCOUNT_ABSOLUTE = 30 * 86400;
 
+// A revoke batch inserts its audit row only on success. Check that row in
+// the same transaction so neither result needs a second database round trip.
+export function phoneFailure(db:DatabaseSession, bucket:string, now:number, audit:string|null) {
+  return [
+    db.prepare(`DELETE FROM login_rate_limits WHERE bucket_hash IN (
+      SELECT bucket_hash FROM login_rate_limits WHERE window_start<=? ORDER BY window_start LIMIT 100)
+      AND NOT EXISTS(SELECT 1 FROM security_audit WHERE id=?)`).bind(now-600,audit),
+    db.prepare(`INSERT INTO login_rate_limits(bucket_hash,window_start,attempts)
+      SELECT ?,?,1 WHERE NOT EXISTS(SELECT 1 FROM security_audit WHERE id=?)
+      ON CONFLICT(bucket_hash) DO UPDATE SET
+        attempts=CASE WHEN window_start<=? THEN 1 ELSE MIN(120,attempts+1) END,
+        window_start=CASE WHEN window_start<=? THEN excluded.window_start ELSE window_start END`)
+      .bind(bucket,now,audit,now-600,now-600),
+  ];
+}
+
 export class Store {
   private readonly db: DatabaseSession;
   private readonly allowedIds: string | undefined;
@@ -38,15 +54,7 @@ export class Store {
     check(!spent,429,'rate_limited');
   }
   async chargePhoneFailure(bucket:string, now:number) {
-    await this.db.batch([
-      this.statement(`DELETE FROM login_rate_limits WHERE bucket_hash IN (
-        SELECT bucket_hash FROM login_rate_limits WHERE window_start<=? ORDER BY window_start LIMIT 100)`,now-600),
-      this.statement(`INSERT INTO login_rate_limits(bucket_hash,window_start,attempts) VALUES (?,?,1)
-        ON CONFLICT(bucket_hash) DO UPDATE SET
-          attempts=CASE WHEN window_start<=? THEN 1 ELSE MIN(120,attempts+1) END,
-          window_start=CASE WHEN window_start<=? THEN excluded.window_start ELSE window_start END`,
-      bucket,now,now-600,now-600),
-    ]);
+    await this.db.batch(phoneFailure(this.db,bucket,now,null));
   }
   async rateLimit(bucket: string, now: number): Promise<void> {
     // Bound maintenance work per attempt; the time index makes this independent of active rows.
