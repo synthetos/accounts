@@ -4,15 +4,18 @@ import { readFileSync } from 'node:fs';
 import { OidcStore } from '../src/oidc-store.ts';
 import { setup } from './oidc-fixture.mjs';
 
-for (const [env, host] of [['production','run.synthetos.com'], ['staging','staging.run.synthetos.com']]) {
-  test(env + ' deploy leaves phone registrations for a later release',async t=>{
-    const f = await setup();
-    t.after(f.close);
-    f.db.exec(readFileSync('clients/'+env+'.sql','utf8'));
-    assert.equal(f.db.prepare('SELECT count(*) n FROM public_clients').get().n,0);
-    assert.equal(f.db.prepare("SELECT count(*) n FROM oauth_clients WHERE id LIKE 'run-pendant-%'").get().n,0);
-  });
+// Staging registers the phone clients (pendant-staging-clients.test.mjs). Production does not yet.
+test('production deploy registers no phone client yet',async t=>{
+  const f = await setup();
+  t.after(f.close);
+  const sql = readFileSync('clients/production.sql','utf8');
+  assert.doesNotMatch(sql,/pendant|public_clients/);
+  f.db.exec(sql);
+  assert.equal(f.db.prepare('SELECT count(*) n FROM public_clients').get().n,0);
+  assert.equal(f.db.prepare("SELECT count(*) n FROM oauth_clients WHERE id LIKE 'run-pendant-%'").get().n,0);
+});
 
+for (const [env, host] of [['production','run.synthetos.com'], ['staging','staging.run.synthetos.com']]) {
   test(env + ' fixture registers exactly two public clients with one exact HTTPS callback each', async t => {
     const f = await setup();
     t.after(f.close);
