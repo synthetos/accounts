@@ -140,6 +140,18 @@ test('all ten attempts including grace count and rate limiting never revokes',as
   await rotate(current);
 });
 
+test('a spent renewal window applies only to the current token of that session',async t=>{
+  const {first,rotate,renew,read}=await start(t);
+  let current=first;
+  for (let i=0;i<10;i++) current=await rotate();
+  assert.equal((await renew(current)).status,429);
+  const unknown=await renew('x'.repeat(current.length));
+  assert.equal(unknown.status,400);
+  assert.deepEqual(await unknown.json(),{error:'invalid_grant'});
+  assert.equal(read().revoked_at,null);
+  assert.equal(read().token_hash,sha(current));
+});
+
 test('renewal requires the same public client, a live session and run.connect',async t=>{
   const {f,read,renew} = await start(t);
   for (const id of ['run','accounts','forum-synthetos','unknown']) assert.equal((await renew(undefined,id)).status,401);
