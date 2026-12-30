@@ -1,5 +1,10 @@
 # Identity migrations
 
+`0009` adds public client registrations and session rotation fields. It registers
+no clients. To retire this feature, first revoke public sessions in a forward
+migration, then delete those sessions and registrations. Leave existing clients,
+session columns and counters intact.
+
 Apply the numbered SQL files through Wrangler's migration ledger, in order.
 `0001` creates the eight RUN_PLAN §4.1 tables; `0002` adds indexes without
 changing existing data or application queries. `0003` replaces only the audit

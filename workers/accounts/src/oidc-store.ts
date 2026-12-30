@@ -22,6 +22,15 @@ const INTROSPECTION_WINDOW = 60;
 
 /** Each instance starts with a primary read; no identity or session cache survives requests. */
 export class OidcStore extends PrimaryStore {
+  async publicClient(id: string) {
+    const row = await this.q(`SELECT c.id,c.kind,c.secret_hash,c.redirect_uris_json,p.platform
+      FROM oauth_clients c JOIN public_clients p ON p.client=c.id WHERE c.id=?`, id)
+      .first<Client & { platform: 'android' | 'ios' }>();
+    if (!row || row.id !== id || id === 'run' || id === 'accounts') return null;
+    if (row.kind !== 'binding' || row.secret_hash !== null) return null;
+    return row;
+  }
+
   client(id: string): Promise<Client | null> {
     return this.q('SELECT id,kind,redirect_uris_json,secret_hash FROM oauth_clients WHERE id=?', id).first<Client>();
   }
