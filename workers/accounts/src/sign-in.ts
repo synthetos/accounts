@@ -1,12 +1,12 @@
 import type { OAuthFlow, SessionForms } from './session.ts';
-import { clearHostCookie, createPkce, hashToken, hostCookie, randomToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
+import { AuthError, clearHostCookie, createPkce, hashToken, hostCookie, randomToken, readHostCookie } from '../../../packages/auth-core/src/index.ts';
 import { ACCOUNT_ABSOLUTE, type Store } from './store.ts';
 import { HttpError, check, returnPath, single } from './security.ts';
 import { coarseClient } from './account.ts';
 import { response } from './http.ts';
 import { AccessRemoved } from './admission.ts';
 import { page, signInProblem } from './page.ts';
-import { cancelledSignIn, expiredLink, loginForm } from './sign-in-page.ts';
+import { cancelledSignIn, expiredLink, loginForm, refusedLogin } from './sign-in-page.ts';
 const SESSION = '__Host-acct_sid';
 const PREAUTH = '__Host-acct_oauth';
 // Each pending GitHub return owns its nonce, independent of other login tabs.
@@ -21,7 +21,7 @@ async function loginFields(request: Request, forms: SessionForms) {
   const body = await forms.read();
   const start = await startCookie(body.get('csrf') ?? '');
   const nonce = readHostCookie(cookies, start); check(nonce, 403);
-  return { body, start, nonce };
+  return { body, nonce };
 }
 
 // Inspect the continuation without spending it. Only /authorize/resume/ may consume it.
@@ -66,11 +66,29 @@ function callbackFields(url: URL) {
   return { state, cancelled, code };
 }
 
-function toProvider(destination: string, stateHash: string, nonce: string, start: string) {
-  const headers = new Headers({ Location: destination });
-  headers.append('Set-Cookie', hostCookie(returnCookie(stateHash), nonce, { sameSite: 'Lax', maxAge: 600 }));
-  headers.append('Set-Cookie', clearHostCookie(start, 'Lax'));
-  return response(null, 303, headers);
+// The start cookie stays for its ten minutes: a repeated submit of the same form starts a fresh trip.
+function toProvider(destination: string, stateHash: string, nonce: string) {
+  return response(null, 303, { Location: destination,
+    'Set-Cookie': hostCookie(returnCookie(stateHash), nonce, { sameSite: 'Lax', maxAge: 600 }) });
+}
+
+// Only refused forms get this page; the attempt limit and other failures keep their own answers.
+function refusedStart(error: unknown): boolean {
+  return error instanceof AuthError || (error instanceof HttpError && error.status === 403);
+}
+
+// The checked destination, or for a browser the refusal page with a way back to Run.
+async function checkedForm(request: Request, store: Store, forms: SessionForms,
+  { origin, action }: { origin: string; action: string }): Promise<string | Response> {
+  try {
+    const { body, nonce } = await loginFields(request, forms);
+    const returnTo = returnPath(single(body, 'return_to'), origin);
+    await forms.verify(nonce, `${action}:${returnTo}`, body);
+    return returnTo;
+  } catch (error) {
+    if (!refusedStart(error) || !request.headers.get('Accept')?.includes('text/html')) throw error;
+    return response(page(refusedLogin(await store.runHome())), 403, {}, { html: true });
+  }
 }
 
 export async function signInRoutes(request: Request, store: Store, forms: SessionForms, oauth: OAuthFlow): Promise<Response | null> {
@@ -94,16 +112,15 @@ export async function signInRoutes(request: Request, store: Store, forms: Sessio
   }
 
   async function startLogin(): Promise<Response> {
-    const { body, start, nonce } = await loginFields(request, forms);
-    const returnTo = returnPath(single(body, 'return_to'), origin);
-    await forms.verify(nonce, `${loginAction}:${returnTo}`, body);
+    const returnTo = await checkedForm(request, store, forms, { origin, action: loginAction });
+    if (returnTo instanceof Response) return returnTo;
     await forms.limitLogin();
     const state = randomToken(); const oauthNonce = randomToken(); const pkce = await createPkce();
     const stateHash = await hashToken(state); const nonceHash = await hashToken(oauthNonce);
     const encrypted = await oauth.encrypt(pkce.verifier, `${stateHash}|${nonceHash}`);
     await store.start({ state_hash: stateHash, browser_nonce_hash: nonceHash, pkce_verifier_enc: encrypted,
       return_to: returnTo, created_at: now }, callback, now);
-    return toProvider(provider.authorizeUrl(state, pkce.challenge, { selectAccount }), stateHash, oauthNonce, start);
+    return toProvider(provider.authorizeUrl(state, pkce.challenge, { selectAccount }), stateHash, oauthNonce);
   }
 
   async function denied(error: unknown, destination: string, name: string): Promise<Response> {

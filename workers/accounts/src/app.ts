@@ -184,7 +184,7 @@ function requestFailure(request: Request, error: HttpError, run: string | null) 
     const html = signInProblem(new URL(request.url).pathname, error.status, error.message, { run });
     if (html) return response(html, error.status, {}, { html: true });
   }
-  return formProblem(request, error.status, error.message, run) ??
+  return formProblem(request, error.status, error.message) ??
     browserFallback(request, error.status, error.message, run) ?? response(error.message, error.status);
 }
 
@@ -195,7 +195,7 @@ function failure(request: Request, error: unknown, env: Env | undefined) {
   const run = runHome(env?.ACCOUNT_ORIGIN);
   if (path === '/token' || path === '/introspect' || path === '/revoke') return protocolFailure(path, error);
   if (error instanceof HttpError) return requestFailure(request, error, run);
-  if (error instanceof AuthError) return formProblem(request, 403, error.code, run) ??
+  if (error instanceof AuthError) return formProblem(request, 403, error.code) ??
     browserFallback(request, 403, 'request_refused') ?? response('request_refused', 403);
   if (error instanceof ProviderError) return browserFallback(request, 502, 'sign_in_unavailable', run) ?? response('sign_in_unavailable', 502);
   return browserFallback(request, 503, 'service_unavailable') ?? response('service_unavailable', 503);
