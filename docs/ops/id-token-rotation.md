@@ -10,4 +10,6 @@ The Accounts owner approves the rotation. The release operator publishes keys th
 4. **Switch together.** In one release, set ID_TOKEN_PRIVATE_JWK to the new private JWK, clear ID_TOKEN_NEXT_JWKS and add the old public JWK to ID_TOKEN_PREVIOUS_JWKS. Separate writes can duplicate the active kid and make signing and /jwks unavailable. Verify the new kid is first, both keys remain and a fresh sign-in verifies under the new kid. On failure restore the staged version with both public keys.
 5. **Retire.** Keep the old public key for at least ten minutes after the last old signer stops, longer if a relying party needs it. Remove only that entry. Recheck /jwks and sign-in. Apply the same overlap to the displaced key after rollback.
 
+Verifiers accept current, previous and next alike. Only the current private key signs.
+
 See [signing contract](../RP_CONTRACT.md#identity-and-signing) and [Worker key checks](../../workers/accounts/src/oidc.ts).

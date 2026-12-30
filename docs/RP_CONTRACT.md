@@ -241,6 +241,7 @@ changes its identifier. Optional JWK metadata does not affect it.
 `ID_TOKEN_PREVIOUS_JWKS` holds up to four retired public EC keys in a JSON array.
 An empty string or an unset variable means no keys in that slot. Publish NEXT
 at least 30 minutes before switching. Only the current private key signs.
+Verifiers accept current, previous and next alike.
 Every published key must have a distinct thumbprint across all three slots.
 An optional supplied `kid` must match the
 derived thumbprint; private keys and duplicate thumbprints are refused. `/jwks` publishes only public allowlisted coordinates and
