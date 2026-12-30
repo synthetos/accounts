@@ -79,7 +79,7 @@ export function browserFallback(request: Request, status: number, reason: string
     case 'try_again_later': {
       if (status !== 429 || request.method !== 'POST') return null;
       const back = pathname === '/login' ? 'login' : pathname === '/admin/people/add' ? 'people' : 'account';
-      return problem(status, 'Too many attempts', 'Wait 10 minutes. Then try again.', back, run);
+      return problem(status, 'Too many attempts', 'Wait 10 minutes. Then try again.', back, back === 'login' ? run : null);
     }
     case 'disabled': return problem(status, 'Sign-in is turned off.');
     case 'request_refused': return problem(status, 'We couldn’t complete this request.', undefined, 'account');

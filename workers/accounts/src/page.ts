@@ -22,7 +22,7 @@ function retryLink(target: { peopleQuery: string } | { switchUser: string }) {
 
 type NoticeTarget = keyof typeof links | { peopleQuery: string } | { switchUser: string };
 
-/** run: Run's fixed home (run-home.ts). A sign-in restart also offers it, since /login cannot know where the person came from. */
+/** run: Run's fixed home (run-home.ts), drawn beside the link. Callers pass it only for sign-in dead ends, where /login cannot know where the person came from. */
 export function notice(title: string, detail?: string, target?: NoticeTarget, run: string | null = null): string {
   return page(noticeCard(title, detail, target, run));
 }
@@ -30,11 +30,10 @@ export function notice(title: string, detail?: string, target?: NoticeTarget, ru
 export function noticeCard(title: string, detail?: string, target?: NoticeTarget, run: string | null = null): string {
   const link = typeof target === 'object' ? retryLink(target) : target && links[target];
   const anchor = link && jsx('a', { href: link[0] }, link[1]);
-  const restart = run && (target === 'login' || target === 'restart');
   return String(jsx('section', { class: 'signin' },
     jsx('h2', null, title),
     detail && jsx('p', null, detail),
-    restart ? jsx('div', { class: 'actions' }, anchor, jsx('a', { class: 'other', href: run }, 'Open Run')) : anchor));
+    run && anchor ? jsx('div', { class: 'actions' }, anchor, jsx('a', { class: 'other', href: run }, 'Open Run')) : anchor));
 }
 
 function callbackProblem(status: number, message: string, resume: string, run: string | null) {
@@ -66,7 +65,7 @@ export function signInProblem(path: string, status: number, message: string,
   }
   if (path === '/auth/github/callback') return callbackProblem(status, message, resume, run);
   if (path.startsWith('/authorize/resume/') && status === 400 && message === 'request_refused') {
-    return notice('This sign-in link is unavailable', 'Reopen the app and sign in again.', 'account');
+    return notice('This sign-in link is unavailable', 'Reopen the app and sign in again.', 'account', run);
   }
   return null;
 }

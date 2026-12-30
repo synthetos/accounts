@@ -63,6 +63,21 @@ for (const [accounts, run] of ENVIRONMENTS) {
       assert.match(text, /Sign in again|Start again/, name);
       assert.deepEqual(runLinks(text), [openRun(run)], name);
     }
+    // Back from GitHub signed in, but the app's sign-in has gone: the page offers the account and Run.
+    const lost = await (await f.call('/authorize/resume/' + 'c'.repeat(64), { headers: { ...html, Cookie: f.sid } })).text();
+    assert.match(lost, /Reopen the app and sign in again/);
+    assert.deepEqual(runLinks(lost), [openRun(run)]);
+  });
+
+  test('pages that are not sign-in dead ends stay without the Run link for ' + accounts, async t => {
+    const f = await signedIn(t, accounts);
+    const missing = await (await f.call('/nowhere', { headers: html })).text();
+    assert.match(missing, /Page not found/);
+    assert.deepEqual(runLinks(missing), []);
+    const expired = await (await f.call('/account/sessions/revoke-all', { method: 'POST', headers: { ...html, Cookie: f.sid, Origin: accounts,
+      'Sec-Fetch-Site': 'same-origin' }, body: new URLSearchParams({ csrf: 'x' }) })).text();
+    assert.match(expired, /Changes not saved/);
+    assert.deepEqual(runLinks(expired), []);
   });
 }
 
