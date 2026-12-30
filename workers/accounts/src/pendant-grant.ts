@@ -11,7 +11,7 @@ type Context = {env:Env; store:OidcStore; now:number};
 const fields = ['grant_type','client_id','code','code_verifier','redirect_uri'];
 const renewal = ['grant_type','client_id','refresh_token'];
 
-async function renew(ctx:Context, body:URLSearchParams) {
+async function phoneClient(ctx:Context, body:URLSearchParams) {
   const config = pendantConfig(ctx.env);
   const id = single(body,'client_id');
   const platform = id === config.clients.android ? 'android' : 'ios';
@@ -20,8 +20,25 @@ async function renew(ctx:Context, body:URLSearchParams) {
   const client = await ctx.store.publicClient(id,uri);
   check(client?.platform === platform,401,'invalid_client');
   check(ctx.env.IDENTITY,503,'service_unavailable');
+  return {id,platform:client.platform,sessions:new PhoneRenewals(ctx.env.IDENTITY)};
+}
+
+export async function phoneRevoke(request:Request, ctx:Context, guards:Guards) {
+  check(!request.headers.has('Authorization'),401,'invalid_client');
+  check(!request.headers.has('Origin'));
+  check(request.headers.get('Content-Type')?.split(';')[0]?.trim() === 'application/x-www-form-urlencoded');
+  const body = new URLSearchParams(await guards.body('protocol'));
+  for (const name of body.keys()) check(['client_id','token','token_type_hint'].includes(name) && body.getAll(name).length === 1);
+  const token = single(body,'token');
+  const {id,sessions} = await phoneClient(ctx,body);
+  await sessions.revoke(id,token,ctx.now);
+  return new Response(null,{status:200});
+}
+
+async function renew(ctx:Context, body:URLSearchParams) {
+  const {id,platform,sessions} = await phoneClient(ctx,body);
   const signer = await signing(ctx.env);
-  const result = await new PhoneRenewals(ctx.env.IDENTITY).renew(id,single(body,'refresh_token'),ctx.now);
+  const result = await sessions.renew(id,single(body,'refresh_token'),ctx.now);
   const access = await signAccessToken(ctx.env,{platform,sub:result.sub,sid:result.sid},ctx.now,signer);
   return Response.json({access_token:access,token_type:'Bearer',expires_in:ACCESS_SECONDS,
     refresh_token:result.refresh,scope:'openid run.pendant'},{headers:{Pragma:'no-cache'}});

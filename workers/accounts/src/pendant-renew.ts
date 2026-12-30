@@ -17,6 +17,21 @@ const MATCH = `(token_hash=? OR id=(SELECT session_id FROM refresh_retired WHERE
 type Rotation = { hash:string; next:string; client:string; now:number };
 
 export class PhoneRenewals extends PrimaryStore {
+  async revoke(client:string, token:string, now:number) {
+    const hash = await hashToken(token);
+    const audit = 'aud_'+randomToken();
+    const [event] = await this.db.batch([
+      this.q(`INSERT INTO security_audit(id,user_id,at,session_id,client,event)
+        SELECT ?,user_id,?,id,client,'session.revoked' FROM sessions
+        WHERE ${MATCH} AND client=? AND (revoked_at IS NULL OR revoke_reason='evicted')
+          AND EXISTS(SELECT 1 FROM public_clients WHERE client=sessions.client)`,
+      audit,now,hash,hash,now-WEEK,client),
+      this.q(`UPDATE sessions SET revoked_at=?,revoke_reason='user_revoked'
+        WHERE id=(SELECT session_id FROM security_audit WHERE id=?)`,now,audit),
+    ]);
+    return event?.meta.changes === 1;
+  }
+
   private rotate({hash,next,client,now}:Rotation) {
     // Only presentation of the current hash starts a new grace window. Once
     // that happens, the older predecessor is reachable only as retired.
