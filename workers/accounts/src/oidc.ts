@@ -1,6 +1,7 @@
 import { capabilities, type Role, type Capability } from './roles.ts';
 import { AuthError, clearHostCookie, hashToken, hostCookie, pkceChallenge, randomToken, readHostCookie, signIdToken } from '../../../packages/auth-core/src/index.ts';
-import { base64url, decodeBase64url, utf8 } from '../../../packages/auth-core/src/encoding.ts';
+import { decodeBase64url } from '../../../packages/auth-core/src/encoding.ts';
+import { signing } from './signing.ts';
 import type { Env } from './app.ts';
 import type { Guards } from './middleware/guards.ts';
 import { OidcStore, type Authorization, type Client, type Identity, type Session } from './oidc-store.ts';
@@ -74,40 +75,6 @@ async function authorization(params: URLSearchParams, store: OidcStore): Promise
   const prompt = params.has('prompt') ? single(params, 'prompt') : null; check(prompt === null || prompt === 'none');
   const client = await authorizationClient(params, store, nonce);
   return { ...client, challenge, state, nonce, prompt };
-}
-interface PublicKey extends JsonWebKey { kid: string; alg: 'ES256'; use: 'sig'; kty: 'EC'; crv: 'P-256'; x: string; y: string }
-async function publicJwk(value: JsonWebKey): Promise<PublicKey> {
-  check(value.kty === 'EC' && value.crv === 'P-256' && typeof value.x === 'string' && typeof value.y === 'string' &&
-    decodeBase64url(value.x).length === 32 && decodeBase64url(value.y).length === 32, 503, 'service_unavailable');
-  // RFC 7638: required public EC members only, in lexicographic member order.
-  const canonical = JSON.stringify({ crv: 'P-256', kty: 'EC', x: value.x, y: value.y });
-  const kid = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', utf8(canonical))));
-  return { kty: 'EC', crv: 'P-256', x: value.x, y: value.y, kid, alg: 'ES256', use: 'sig' };
-}
-async function signing(env: Env): Promise<{ privateKey: CryptoKey; kid: string; keys: PublicKey[] }> {
-  check(env.ID_TOKEN_PRIVATE_JWK, 503, 'service_unavailable');
-  const jwk = JSON.parse(env.ID_TOKEN_PRIVATE_JWK) as JsonWebKey;
-  const current = await publicJwk(jwk);
-  check(typeof jwk.d === 'string' && decodeBase64url(jwk.d).length === 32, 503, 'service_unavailable');
-  const privateKey = await crypto.subtle.importKey('jwk', { ...current, d: jwk.d }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
-  const publicKey = await crypto.subtle.importKey('jwk', current, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-  // Refuse inconsistent private/public coordinates before any one-use code is consumed.
-  const proof = utf8('synthetos-signing-key-check');
-  check(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, publicKey,
-    await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privateKey, proof), proof), 503, 'service_unavailable');
-  const keys = [current];
-  if (env.ID_TOKEN_PREVIOUS_JWKS) {
-    const previous: unknown = JSON.parse(env.ID_TOKEN_PREVIOUS_JWKS);
-    check(Array.isArray(previous) && previous.length <= 4, 503, 'service_unavailable');
-    for (const entry of previous as (JsonWebKey & { kid?: string })[]) {
-      check(entry && entry.d === undefined, 503, 'service_unavailable');
-      const published = await publicJwk(entry);
-      check((entry.kid === undefined || entry.kid === published.kid) && !keys.some((k) => k.kid === published.kid), 503, 'service_unavailable');
-      await crypto.subtle.importKey('jwk', published, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-      keys.push(published);
-    }
-  }
-  return { privateKey, kid: current.kid, keys };
 }
 async function exchange(env: Env, client: Client, code: string, verifier: string, context: { redirectUri: string; device: string | null; shared: boolean }, now: number): Promise<ExchangeResult> {
   redirect(client, context.redirectUri, client.kind === 'confidential' ? 'invalid_grant' : 'request_refused');
