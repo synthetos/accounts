@@ -69,7 +69,9 @@ test('each mutant gets one serial Node process with both runtime suites and the 
     '--test-reporter=dot',
     'packages/auth-core/test/*.test.mjs workers/accounts/test/*.test.mjs',
   ].join(' '));
-  assert.equal(weekly.jobs.mutation['timeout-minutes'], 180);
+  // 5,206 mutants at about 8.5 s each on four workers take a little over three hours. The limit of 180
+  // minutes cut off the nightly runs of 31 December 2026 and 1 January 2027 at 96 %, without a score.
+  assert.equal(weekly.jobs.mutation['timeout-minutes'], 300);
 });
 
 test('each mutant keeps a short test log, so the report of every mutant fits in memory', () => {
